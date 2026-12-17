@@ -641,6 +641,14 @@ function holidayCountdown(d){
     return { days: days, date: next, note: note, tpl: SPECIAL[next] || '' };
   }catch(e){ return null; }
 }
+/* 绿色放假倒计时只在「距离放假 ≤ 7 天（含当天）」时显示，太早不占状态条。 */
+var HOLIDAY_CD_DAYS = 7;
+function holidayCdLabel(hc){
+  if (!hc || hc.days < 0 || hc.days > HOLIDAY_CD_DAYS) return '';
+  return hc.days === 0
+    ? (hc.tpl === 'saturday' ? '今天下午开始放假' : '今天放假')
+    : ('距离放假还有 ' + hc.days + ' 天' + (hc.tpl === 'saturday' ? '（下午开始）' : ''));
+}
 function todayOverride(){
   try { var v = safeGet('sqzy-today') || 'auto'; return (v === 'auto') ? '' : v; } catch(e){ return ''; }
 }
@@ -1057,10 +1065,8 @@ function renderNow(){
           + '　·　自动规则：' + _autoTpl.label.replace(/ · .*/, '') + '（可在「今天按」里改回自动）</div>';
   }
   var _hc = holidayCountdown(d);
-  if (_hc){
-    var _hcLabel = _hc.days === 0
-      ? (_hc.tpl === 'saturday' ? '今天下午开始放假' : '今天放假')
-      : ('距离放假还有 ' + _hc.days + ' 天' + (_hc.tpl === 'saturday' ? '（下午开始）' : ''));
+  var _hcLabel = holidayCdLabel(_hc);
+  if (_hcLabel){
     html += '<div class="holiday-cd">' + _hcLabel
           + ' · ' + _hc.date.slice(5)
           + (_hc.note ? '（' + _hc.note + '）' : '') + '</div>';
@@ -1598,13 +1604,13 @@ function initAnalytics(){
     setTimeout(function(){ track('打开', trackEnd()); }, 1500);
   } catch (e) {}
 }
-var APP_VERSION = 'v2.4.16';   /* 版本号规范：V主.次.补丁（见 README） */
+var APP_VERSION = 'v2.4.17';   /* 版本号规范：V主.次.补丁（见 README） */
 var SEEN_VER_KEY = 'sqzy-seen-ver';
 var UPDATE_BASE = 'https://gitee.com/xyz-225648/sqbwzxsj/raw/master/';
 /* 页面热更新（version.txt）的发行版 tag：主要用来取 index.html 附件，跟页面版本号走。
    程序本体（exe/apk）的下载 tag 在 program.txt 里单独记（= 程序本体版本），两者分开算；
    只有 program.txt 拿不到时才拿 RELEASE_TAG 兜底。 */
-var RELEASE_TAG = 'v2.4.16';
+var RELEASE_TAG = 'v2.4.17';
 var latestInfo = null;
 /* 程序本体（exe/apk）版本：网页自己能热更新，程序本体不能 —— 所以要单独比一次 */
 var SHELL_SEEN_KEY = 'sqzy-seen-shell';
