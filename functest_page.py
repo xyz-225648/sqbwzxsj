@@ -594,7 +594,7 @@ def run_all(cdp, url, vw, vh):
     check('blob 是真的拿到字节了（不是空壳）', bool(got) and (got.get('size') or 0) >= 100000,
           '字节数=%r' % ((got or {}).get('size'),))
     bridged = cdp.ev('(function(){document.documentElement.setAttribute("data-android","1");'
-                     'window.__bridge=null;'
+                     'window.__bridge=null; window.SQZY_SETSHELL("v2.4.1");'
                      'window.SQZY_ANDROID={downloadApk:function(u){window.__bridge=u;return "ok";}};'
                      'try{window.SQZY_APK.smart({tag:"v9.9.9"});}catch(e){}'
                      'var u=window.__bridge;'
@@ -604,7 +604,7 @@ def run_all(cdp, url, vw, vh):
     check('有原生桥时仍然交给系统下载器（存成 .apk、不会被改名）',
           bool(bridged) and 'gitee.com' in str(bridged), '桥收到=%r' % (bridged,))
     bridged_as = cdp.ev('(function(){document.documentElement.setAttribute("data-android","1");'
-                        'window.__bridgeAs=null;'
+                        'window.__bridgeAs=null; window.SQZY_SETSHELL("v2.4.1");'
                         'window.SQZY_ANDROID={downloadApkAs:function(u,v){window.__bridgeAs={u:u,v:v};return "ok";}};'
                         'try{window.SQZY_APK.smart({tag:"v9.9.9",apk:"v9.9.9"});}catch(e){}'
                         'var b=window.__bridgeAs;'
@@ -722,6 +722,9 @@ def run_all(cdp, url, vw, vh):
     note = cdp.ev('document.getElementById("aboutNote").textContent')
     check('网页版能读到版本信息（不再被 nosniff/CORS 卡死）', bool((note or '').strip()),
           '关于区还是空的 —— 说明版本文件没读到（可能又用回 <script src> 了）')
+    check('检查更新结束后关于区不再停在「正在检查…」',
+          bool((note or '').strip()) and '正在检查' not in (note or ''),
+          '关于区还停在：%r' % (note,))
     print('    · 关于区原文: %s' % (note or '')[:64])
     check('页面没有用 <script src> 加载 version/program 文件',
           bools(cdp, 'document.querySelectorAll("script[src*=\'version\'],script[src*=\'program\']").length === 0'),
@@ -748,6 +751,25 @@ def run_all(cdp, url, vw, vh):
           '没走桥：%r' % (via,))
     check('桥回来的版本被页面采纳', via.get('latest') is True, '页面没拿到版本：%r' % (via,))
     cdp.ev('delete window.SQZY_ANDROID')
+
+    # ---------- 9.5 「今天按」手动覆盖只对当天有效 ----------
+    ov = cdp.ev('''(function(){
+      var today = window.calKey(new Date());
+      localStorage.setItem("sqzy-today", "2000-01-01|holiday");
+      var stale = window.todayOverride();
+      var afterStale = localStorage.getItem("sqzy-today");
+      localStorage.setItem("sqzy-today", today + "|holiday");
+      var fresh = window.todayOverride();
+      localStorage.setItem("sqzy-today", "holiday");
+      var legacy = window.todayOverride();
+      localStorage.setItem("sqzy-today", "auto");
+      return {stale: stale, after: afterStale, fresh: fresh, legacy: legacy};
+    })()''') or {}
+    check('过期的「今天按」覆盖自动作废并清掉',
+          ov.get('stale') == '' and ov.get('after') == 'auto',
+          'stale=%r after=%r' % (ov.get('stale'), ov.get('after')))
+    check('当天的「今天按」覆盖正常生效', ov.get('fresh') == 'holiday', 'fresh=%r' % (ov.get('fresh'),))
+    check('老版无日期的覆盖值视为过期', ov.get('legacy') == '', 'legacy=%r' % (ov.get('legacy'),))
 
     # ---------- 9. 更新弹窗 ----------
     cdp.ev('window.applyUpdateInfo({v:"v9.9.9", t:"2026-01-01 00:00"}, true)')
@@ -874,6 +896,19 @@ def run_all(cdp, url, vw, vh):
         check('手机版点学院名也能跳到卡片并高亮',
               bools(cdp, '!!document.querySelector("#cards .card.flash")'), '竖版表头没反应')
     cdp.send('Emulation.clearDeviceMetricsOverride')
+
+    # ---------- 14. 重启后「专业基础」通知开关不能丢（冷启动按可见学院补齐 tracks） ----------
+    cdp.ev('(function(){ localStorage.setItem("sqzy-show-tracks", JSON.stringify(["专业基础"]));'
+           ' localStorage.removeItem("sqzy-notify"); })()')
+    cdp.nav(url + '?restart=1')
+    trk = cdp.ev('''(function(){
+      var c = window.SQZY_CFG || {}, t = c.tracks || [];
+      return {len: t.length, allTrue: t.every(function(x){ return x === true; }),
+              visible: (window.WEEKDAY_TRACKS || []).length};
+    })()''') or {}
+    check('重启后「专业基础」通知开关自动补齐到 5 个且默认勾选',
+          trk.get('visible') == 5 and trk.get('len') == 5 and trk.get('allTrue') is True,
+          '状态=%r' % (trk,))
 
 
 def main():
