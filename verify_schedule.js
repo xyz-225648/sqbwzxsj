@@ -109,6 +109,17 @@ assert('holidayCountdown 跳过坏日期键并找到最近合法假期',
        !!(hcSkip && hcSkip.date === '2026-12-25'), 'hc=' + JSON.stringify(hcSkip));
 sandbox.SPECIAL = JSON.parse(before);
 
+// ---- 7b. 绿色放假倒计时显示窗口：距离放假 ≤ 7 天（含当天）才显示 ----
+const hcl = sandbox.holidayCdLabel;
+assert('倒计时 8 天 → 不显示', hcl({days:8, tpl:'holiday'}) === '', hcl({days:8, tpl:'holiday'}));
+assert('倒计时 7 天 → 显示', hcl({days:7, tpl:'holiday'}) === '距离放假还有 7 天', hcl({days:7, tpl:'holiday'}));
+assert('倒计时 1 天（调休周六）→ 带「下午开始」',
+       hcl({days:1, tpl:'saturday'}) === '距离放假还有 1 天（下午开始）', hcl({days:1, tpl:'saturday'}));
+assert('当天 holiday → 今天放假', hcl({days:0, tpl:'holiday'}) === '今天放假', hcl({days:0, tpl:'holiday'}));
+assert('当天 saturday → 今天下午开始放假',
+       hcl({days:0, tpl:'saturday'}) === '今天下午开始放假', hcl({days:0, tpl:'saturday'}));
+assert('没有假期（null）→ 不显示', hcl(null) === '', String(hcl(null)));
+
 // ---- 8. nextClassSeg：休息段之后找下一节课程（checkNotify 与 countdown 共用） ----
 const nextClassSeg = sandbox.nextClassSeg;
 useTemplate(SU);
