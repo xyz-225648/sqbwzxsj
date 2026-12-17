@@ -649,8 +649,18 @@ function holidayCdLabel(hc){
     ? (hc.tpl === 'saturday' ? '今天下午开始放假' : '今天放假')
     : ('距离放假还有 ' + hc.days + ' 天' + (hc.tpl === 'saturday' ? '（下午开始）' : ''));
 }
+/* 「今天按」手动覆盖只对当天有效：存成 `YYYY-MM-DD|模板`，隔天自动作废并清掉；
+   老版本存的裸值（没有日期）一律当过期，免得临时选的作息永久生效。 */
 function todayOverride(){
-  try { var v = safeGet('sqzy-today') || 'auto'; return (v === 'auto') ? '' : v; } catch(e){ return ''; }
+  try {
+    var v = safeGet('sqzy-today') || '';
+    if (!v || v === 'auto') return '';
+    var i = v.indexOf('|');
+    if (i < 0){ safeSet('sqzy-today', 'auto'); return ''; }
+    var day = v.slice(0, i), tpl = v.slice(i + 1);
+    if (day !== calKey(new Date())){ safeSet('sqzy-today', 'auto'); return ''; }
+    return (typeof SCHEDULES === 'object' && SCHEDULES && SCHEDULES[tpl]) ? tpl : '';
+  } catch(e){ return ''; }
 }
 
 
@@ -1604,13 +1614,13 @@ function initAnalytics(){
     setTimeout(function(){ track('打开', trackEnd()); }, 1500);
   } catch (e) {}
 }
-var APP_VERSION = 'v2.4.17';   /* 版本号规范：V主.次.补丁（见 README） */
+var APP_VERSION = 'v2.4.18';   /* 版本号规范：V主.次.补丁（见 README） */
 var SEEN_VER_KEY = 'sqzy-seen-ver';
 var UPDATE_BASE = 'https://gitee.com/xyz-225648/sqbwzxsj/raw/master/';
 /* 页面热更新（version.txt）的发行版 tag：主要用来取 index.html 附件，跟页面版本号走。
    程序本体（exe/apk）的下载 tag 在 program.txt 里单独记（= 程序本体版本），两者分开算；
    只有 program.txt 拿不到时才拿 RELEASE_TAG 兜底。 */
-var RELEASE_TAG = 'v2.4.17';
+var RELEASE_TAG = 'v2.4.18';
 var latestInfo = null;
 /* 程序本体（exe/apk）版本：网页自己能热更新，程序本体不能 —— 所以要单独比一次 */
 var SHELL_SEEN_KEY = 'sqzy-seen-shell';
@@ -2322,18 +2332,33 @@ function checkShellProgram(manual){
 function applyUpdateInfo(info, manual){
   /* 只比"更新"，不比"不同"：本地版本比线上新时（比如手上拿了新构建、镜像还没同步）
      不该提示"有新版本"，更不该把人引导去装更旧的包 */
+  var note = document.getElementById('aboutNote');
+  function setNote(txt, hi){
+    if (!note) return;
+    note.textContent = txt;
+    note.className = 'setnote' + (hi ? ' hi' : '');
+  }
   if (info && info.v && verNum(info.v) <= verNum(APP_VERSION)){
-    if (manual) inPageToast('已是最新版本', '你本地是 ' + APP_VERSION + '，不比线上的 ' + info.v + ' 旧');
+    if (manual){
+      inPageToast('已是最新版本', '你本地是 ' + APP_VERSION + '，不比线上的 ' + info.v + ' 旧');
+      setNote('已是最新版本（本地 ' + APP_VERSION + '，线上 ' + info.v + '）');
+    }
     return;
   }
   latestInfo = info;
   renderAbout();
   if (!info || !info.v){
-    if (manual) inPageToast('检查更新失败', '请检查网络后重试（也可能刚发布，稍等一两分钟）');
+    if (manual){
+      inPageToast('检查更新失败', '请检查网络后重试（也可能刚发布，稍等一两分钟）');
+      setNote('检查失败：网络不通或刚发布，稍后再试', true);
+    }
     return;
   }
   if (info.v === APP_VERSION){
-    if (manual) inPageToast('已是最新版本', '当前版本 ' + APP_VERSION);
+    if (manual){
+      inPageToast('已是最新版本', '当前版本 ' + APP_VERSION);
+      setNote('已是最新版本（' + APP_VERSION + '）');
+    }
     return;
   }
   if (majorOf(info.v) !== majorOf(APP_VERSION)){
@@ -2529,6 +2554,7 @@ function initSettings(){
   document.body.appendChild(sheet);
 
   loadCfg();
+  syncTrackFlags();             /* 冷启动也按可见学院补齐 tracks 长度（否则第 5 个学院永远收不到提醒） */
   refreshSetUI();
   adoptCfgFromShell();          /* 壳里那份更新的话，用它覆盖（快速重启不丢设置） */
   if (isAndroid()){
@@ -2536,6 +2562,9 @@ function initSettings(){
     if (secName) secName.textContent = '通知';
     var onLabel = document.getElementById('setOnLabel');
     if (onLabel) onLabel.textContent = '开启通知（安卓系统通知）';
+  } else if (!apiBase()){
+    var onLabelW = document.getElementById('setOnLabel');
+    if (onLabelW) onLabelW.textContent = '开启通知（浏览器通知）';
   }
   var note = document.getElementById('setNote');
   if (note) note.textContent = pywvReady
@@ -2658,6 +2687,7 @@ function initSettings(){
       _curDay = '';
       applySchedule();
       syncTrackFlags();
+      saveCfg();
       renderGantt();
       renderCards();
       renderVertical();
@@ -2940,8 +2970,15 @@ bootStep('置顶快捷键', function(){
 bootStep('防调试', bindProtect);
 bootStep('当前状态', renderNow);
 /* 日期切换（跨天 / 进入节假日等）时重绘甘特图、卡片、竖版时间轴；否则只刷新当前状态 */
+function syncTodaySelects(){
+  var v = todayOverride() || 'auto';
+  var a = document.getElementById('setToday'), b = document.getElementById('setTodayTop');
+  if (a && a.value !== v) a.value = v;
+  if (b && b.value !== v) b.value = v;
+}
 function rerenderSchedule(){
   if (!applySchedule()) return;
+  syncTodaySelects();
   bootStep('甘特总览', renderGantt);
   bootStep('分方向时间轴', renderCards);
   bootStep('竖版时间轴', renderVertical);
@@ -2965,9 +3002,8 @@ window.SQTC = { showGuide:showGuide, hideGuide:hideGuide, pinAt:pinAt, unpin:unp
     try{
       var sel = document.getElementById('setToday');
       if (sel){
-        sel.value = (safeGet('sqzy-today') || 'auto');
+        sel.value = todayOverride() || 'auto';
         sel.addEventListener('change', function(){
-          safeSet('sqzy-today', sel.value);
       if (typeof setToday === 'function') { setToday(sel.value, false); return; }
           try { applySchedule(); } catch(e){}
           var o = sel.options[sel.selectedIndex], txt = o ? o.textContent : sel.value;
@@ -2997,10 +3033,11 @@ window.SQTC = { showGuide:showGuide, hideGuide:hideGuide, pinAt:pinAt, unpin:unp
 /* ===== 页头「今天按」下拉（改良版：用户要求放在置顶/设置/切换横竖版 旁边）=====
    为什么放这里：临时停课/调休时用户第一眼就能看到并一键切换，不用翻设置面板。 */
 function setToday(v, showToast){
-  try { safeSet('sqzy-today', v || 'auto'); } catch(e){}
+  v = (v && typeof SCHEDULES === 'object' && SCHEDULES && SCHEDULES[v]) ? v : 'auto';
+  try { safeSet('sqzy-today', v === 'auto' ? 'auto' : (calKey(new Date()) + '|' + v)); } catch(e){}
   var a = document.getElementById('setToday'), b = document.getElementById('setTodayTop');
-  if (a) a.value = v || 'auto';
-  if (b) b.value = v || 'auto';
+  if (a) a.value = v;
+  if (b) b.value = v;
   /* 就地重绘会重建甘特图/竖版里的钉住线，先复位钉住状态 */
   if (vtPinned) vtUnpin();
   if (pinned) unpin();
@@ -3031,7 +3068,7 @@ function setToday(v, showToast){
       sel.style.cssText = 'padding:3px 8px;font-size:12px;cursor:pointer';
       [['auto','自动（按日期规则）'],['weekday','周内作息'],['saturday','周六（半天课）'],['sunday','周日'],['holiday','放假（全天休息）'],['event','活动（全天不上课）']]
         .forEach(function(p){ var o = document.createElement('option'); o.value = p[0]; o.textContent = p[1]; sel.appendChild(o); });
-      sel.value = (safeGet('sqzy-today') || 'auto');
+      sel.value = todayOverride() || 'auto';
       sel.addEventListener('change', function(){ setToday(sel.value, true); });
       wrap.appendChild(lab); wrap.appendChild(sel);
       box.appendChild(wrap);
@@ -3062,7 +3099,7 @@ function setToday(v, showToast){
   }
   function fixHint(){
     try{
-      var ov = safeGet('sqzy-today') || 'auto';
+      var ov = todayOverride() || 'auto';
       if (ov === 'auto'){
         var hit = pick();
         if (!hit) return;
