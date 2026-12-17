@@ -107,8 +107,9 @@ PIN_JS = (
 
 
 def pin_html(text, override, ymd, hm):
-    """在页面 <head> 后插一段假时钟：override 是模板名（weekday/saturday/...）"""
-    js = PIN_JS.replace('@D@T@', ymd + 'T' + hm).replace('@O@', override)
+    """在页面 <head> 后插一段假时钟：override 是模板名（weekday/saturday/...）
+    「今天按」覆盖值的格式是 `YYYY-MM-DD|模板`（隔天自动作废），这里按钉死的日期拼。"""
+    js = PIN_JS.replace('@D@T@', ymd + 'T' + hm).replace('@O@', ymd + '|' + override)
     m = re.search(r'<head[^>]*>', text, re.I)
     if not m:
         return None

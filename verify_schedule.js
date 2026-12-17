@@ -120,6 +120,23 @@ assert('当天 saturday → 今天下午开始放假',
        hcl({days:0, tpl:'saturday'}) === '今天下午开始放假', hcl({days:0, tpl:'saturday'}));
 assert('没有假期（null）→ 不显示', hcl(null) === '', String(hcl(null)));
 
+// ---- 7c. 「今天按」手动覆盖只对当天有效（隔天作废并清掉） ----
+const ovStore = {};
+sandbox.safeGet = function(k){ return Object.prototype.hasOwnProperty.call(ovStore, k) ? ovStore[k] : null; };
+sandbox.safeSet = function(k, v){ ovStore[k] = String(v); };
+const todayKey = sandbox.calKey(new Date());
+ovStore['sqzy-today'] = todayKey + '|holiday';
+assert('todayOverride 当天覆盖生效', sandbox.todayOverride() === 'holiday', sandbox.todayOverride());
+ovStore['sqzy-today'] = '2000-01-01|holiday';
+assert('todayOverride 隔天覆盖自动作废', sandbox.todayOverride() === '', sandbox.todayOverride());
+assert('todayOverride 作废后把 key 清成 auto', ovStore['sqzy-today'] === 'auto', ovStore['sqzy-today']);
+ovStore['sqzy-today'] = 'holiday';
+assert('todayOverride 老版裸值（无日期）作废', sandbox.todayOverride() === '', sandbox.todayOverride());
+ovStore['sqzy-today'] = todayKey + '|bogus';
+assert('todayOverride 未知模板不生效', sandbox.todayOverride() === '', sandbox.todayOverride());
+delete sandbox.safeGet;
+delete sandbox.safeSet;
+
 // ---- 8. nextClassSeg：休息段之后找下一节课程（checkNotify 与 countdown 共用） ----
 const nextClassSeg = sandbox.nextClassSeg;
 useTemplate(SU);
