@@ -98,18 +98,28 @@ PIN_JS = (
     " return new _D(a,b,c,d,e,f,g);}"
     "ND.prototype=_D.prototype;ND.now=function(){return FIX;};ND.parse=_D.parse;ND.UTC=_D.UTC;"
     "window.Date=ND;"
-    "function ov(){try{localStorage.setItem('sqzy-today','@O@');"
-    " return localStorage.getItem('sqzy-today')==='@O@';}catch(e){return false;}}"
-    "if(!ov()){var S={getItem:function(k){return k==='sqzy-today'?'@O@':null;},"
+    # 覆盖值是新格式 YYYY-MM-DD|模板（隔天作废），日期从钉死的时间推出来
+    "var OV='@D@T@'.split('T')[0]+'|@O@';"
+    "function ov(){try{localStorage.setItem('sqzy-today',OV);"
+    " return localStorage.getItem('sqzy-today')===OV;}catch(e){return false;}}"
+    "if(!ov()){var S={getItem:function(k){return k==='sqzy-today'?OV:null;},"
     " setItem:function(){},removeItem:function(){}};"
     " try{Object.defineProperty(window,'localStorage',{value:S,configurable:true});}catch(e2){}}"
+    # 定时刻断言必须和 calendar.txt 解耦：把校历/版本文件的 fetch 挡掉，
+    # 页面只按「星期规则 + 今天按覆盖」走，不会因为校历里的调休/假期而误报。
+    "var _f=window.fetch;"
+    "if(_f){window.fetch=function(u){"
+    " try{if(/(calendar|version|program)\\.txt/.test(String((u&&u.url)||u)))"
+    "return Promise.reject(new Error('pin-offline'));}catch(e){}"
+    " return _f.apply(window,arguments);};}"
     "})();</script>")
 
 
 def pin_html(text, override, ymd, hm):
     """在页面 <head> 后插一段假时钟：override 是模板名（weekday/saturday/...）
-    「今天按」覆盖值的格式是 `YYYY-MM-DD|模板`（隔天自动作废），这里按钉死的日期拼。"""
-    js = PIN_JS.replace('@D@T@', ymd + 'T' + hm).replace('@O@', ymd + '|' + override)
+    覆盖值由 PIN_JS 自己拼成 `YYYY-MM-DD|模板`（日期取钉死时间的日期部分）；
+    calendar.txt 的请求被挡掉，定时刻断言不受校历影响。"""
+    js = PIN_JS.replace('@D@T@', ymd + 'T' + hm).replace('@O@', override)
     m = re.search(r'<head[^>]*>', text, re.I)
     if not m:
         return None
