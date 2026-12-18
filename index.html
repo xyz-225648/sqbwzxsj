@@ -23,7 +23,8 @@ if (/Android/i.test(navigator.userAgent || '')) document.documentElement.setAttr
     h.setAttribute('data-theme', dark ? 'dark' : 'light');
     h.setAttribute('data-theme-mode', t);
     var d = localStorage.getItem('sqzy-density') || 'normal';
-    if (d === 'compact' || d === 'cozy') h.setAttribute('data-density', d);
+    if ((d === 'compact' || d === 'cozy') && window.CSS && CSS.supports && CSS.supports('zoom', '0.92'))
+      h.setAttribute('data-density', d);
   }catch(e){}
 })();</script>
 <style>
@@ -166,9 +167,11 @@ if (/Android/i.test(navigator.userAgent || '')) document.documentElement.setAttr
   .notice-item.lvl-warn{border-color:#fde68a;background:#fffbeb;color:#92400e}
   .notice-item.lvl-urgent{border-color:#fecaca;background:#fef2f2;color:#991b1b;cursor:default}
   .notice-item .nt{font-weight:700}
-  .notice-item .nb{display:none;margin-left:6px}
-  .notice-item.open .nb{display:inline}
-  .notice-item .noff{margin-left:6px;font-size:11px;opacity:.75;border:1px solid currentColor;border-radius:6px;padding:0 4px}
+  .notice-item .nb{display:none}
+  .notice-item.open .nb{display:block;margin:8px 0 0;font-weight:400;opacity:.92}
+  .notice-item.stuck{display:block}
+  .notice-item .nidx{float:right;margin-left:8px;font-size:11px;font-weight:400;opacity:.6;font-variant-numeric:tabular-nums}
+  .notices-off{align-self:flex-start;font-size:11px;font-weight:700;color:#b45309;border:1px solid currentColor;border-radius:6px;padding:0 5px;line-height:1.6}
   .setbtn{position:relative}
   .setbtn.dot::after{content:"";position:absolute;top:-3px;right:-3px;width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 2px rgba(15,23,42,.6)}
 
@@ -432,6 +435,22 @@ if (/Android/i.test(navigator.userAgent || '')) document.documentElement.setAttr
   html[data-density="compact"] .page{zoom:.92}
   html[data-density="cozy"] .page{zoom:1.06}
 
+  /* ---------- 学院少（1~3 个）时的栅格对齐：状态条 / 卡片 / 甘特 同列同左缘 ---------- */
+  html[data-n="1"] .nowlist,html[data-n="1"] .cards{grid-template-columns:minmax(0,1fr)}
+  html[data-n="2"] .nowlist,html[data-n="2"] .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  html[data-n="3"] .nowlist,html[data-n="3"] .cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+  html[data-n="1"] .g-name,html[data-n="2"] .g-name{display:none}
+  html[data-n="1"] .vtl{column-count:3;column-gap:34px}
+  html[data-n="2"] .vtl{column-count:2;column-gap:26px}
+  html[data-n="1"] .vtl li,html[data-n="2"] .vtl li{break-inside:avoid}
+  html[data-n="1"] .nowitem{display:flex;align-items:center;gap:20px;padding:10px 14px}
+  html[data-n="1"] .card-h{display:flex;align-items:baseline;gap:14px}
+  html[data-n="1"] .card-h .m,html[data-n="1"] .card-h .cd{margin-top:0}
+  @media (max-width:980px){
+    html[data-n="1"] .vtl{column-count:2}
+    html[data-n="2"] .vtl{column-count:1}
+  }
+
   /* ---------- 深色主题（html[data-theme="dark"]） ---------- */
   html[data-theme="dark"]{
     color-scheme:dark;
@@ -451,6 +470,7 @@ if (/Android/i.test(navigator.userAgent || '')) document.documentElement.setAttr
   html[data-theme="dark"] .notice-item{border-color:#1e3a8a;background:#0f1c33;color:#93c5fd}
   html[data-theme="dark"] .notice-item.lvl-warn{border-color:#78350f;background:#2a2410;color:#fcd34d}
   html[data-theme="dark"] .notice-item.lvl-urgent{border-color:#7f1d1d;background:#2a1215;color:#fca5a5}
+  html[data-theme="dark"] .notices-off{color:#fbbf24}
   html[data-theme="dark"] .g-lane .g-area{border-top-color:#1e293b}
   html[data-theme="dark"] .grid{background:#16213a}
   html[data-theme="dark"] .grid.major{background:#1e2c47}
@@ -654,18 +674,9 @@ function rebuildTemplates(){
 /* 应用「只看我的学院」选择：重建模板 → 按学院名保留通知开关 → 清当天缓存 → 重绘。
    隐藏即不提醒：TRACKS 只剩勾选的学院，checkNotify 只遍历 TRACKS。 */
 function setMyTracks(names){
-  var before = WEEKDAY_TRACKS.map(function(t){ return t.name; });
-  var oldFlags = (typeof notifyCfg === 'object' && notifyCfg && notifyCfg.tracks instanceof Array)
-               ? notifyCfg.tracks.slice() : [];
   try { localStorage.setItem(SHOW_KEY, JSON.stringify(names)); } catch (e) {}
   rebuildTemplates();
-  if (typeof notifyCfg === 'object' && notifyCfg){
-    notifyCfg.tracks = WEEKDAY_TRACKS.map(function(t){
-      var i = before.indexOf(t.name);
-      return (i >= 0 && oldFlags[i] !== undefined) ? oldFlags[i] : true;
-    });
-  }
-  syncTrackFlags();
+  syncTrackFlags();          /* 通知开关按学院名（byName）保存：隐藏再显示不丢 */
   try { if (pinned) unpin(); } catch (e) {}
   try { if (vtPinned) vtUnpin(); } catch (e) {}
   _curDay = '';
@@ -876,13 +887,20 @@ var TRACKS = WEEKDAY_TRACKS;   /* 全局生效作息：applySchedule() 每天按
    下游所有渲染 / 倒计时 / 悬停 / 通知都读这两个全局变量，切换后自动生效；
    返回 true 表示日期已切换（调用方据此决定是否重绘甘特图等静态部分）。 */
 var _curDay = '';
-/* 通知开关数组长度跟随可见学院：保留用户已有勾选，新增学院默认勾上，缩回时截断。
-   以前是「长度不等就重置成全 true」，于是勾上「专业基础」会把其它学院一起打开（用户实测 bug）。 */
+/* 通知开关以「学院名 → 开关」的字典 byName 为准（隐藏/显示/换顺序都不丢）；
+   tracks 仍按可见学院同步成数组，给旧代码/旧壳读。
+   迁移：老配置只有位置数组 tracks，第一次见到的学院按位置取旧值，新学院默认开。 */
 function syncTrackFlags(){
   if (!(notifyCfg.tracks instanceof Array)) notifyCfg.tracks = [];
-  var n = WEEKDAY_TRACKS.length;
-  while (notifyCfg.tracks.length < n) notifyCfg.tracks.push(true);
-  if (notifyCfg.tracks.length > n) notifyCfg.tracks.length = n;
+  if (!notifyCfg.byName || typeof notifyCfg.byName !== 'object' || notifyCfg.byName instanceof Array)
+    notifyCfg.byName = {};
+  var legacy = notifyCfg.tracks;
+  WEEKDAY_TRACKS.forEach(function(t, i){
+    if (typeof notifyCfg.byName[t.name] !== 'boolean'){
+      notifyCfg.byName[t.name] = (i < legacy.length) ? (legacy[i] !== false) : true;
+    }
+  });
+  notifyCfg.tracks = WEEKDAY_TRACKS.map(function(t){ return notifyCfg.byName[t.name] !== false; });
 }
 function applySchedule(){
   var d = new Date();
@@ -1111,6 +1129,7 @@ function renderGantt(){
 var cardItems = [], cardMeta = [], cardCd = [];
 function renderCards(){
   var el = document.getElementById('cards');
+  document.documentElement.setAttribute('data-n', String(TRACKS.length));
   el.innerHTML = TRACKS.map(function(t){
     var items = [];
     for (var j = 0; j < ROWS.length; j++){
@@ -1173,9 +1192,9 @@ function cardKeyOf(card){
 function applyCardCollapse(){
   var el = document.getElementById('cards');
   if (!el) return;
-  var cols = 1;
-  try { cols = (getComputedStyle(el).gridTemplateColumns || '').trim().split(/\s+/).length || 1; } catch (e) {}
-  var narrow = cols <= 1;
+  /* 按宽度判断窄屏，而不是按列数：学院少时 1 列是桌面布局，不能因此把卡片折叠掉 */
+  var narrow = false;
+  try { narrow = el.getBoundingClientRect().width < 760; } catch (e) {}
   el.classList.toggle('collapsible', narrow);
   var open = cardOpenMap();
   [].slice.call(el.querySelectorAll('.card')).forEach(function(c){
@@ -1778,13 +1797,13 @@ function initAnalytics(){
     setTimeout(function(){ track('打开', trackEnd()); }, 1500);
   } catch (e) {}
 }
-var APP_VERSION = 'v2.5.0';   /* 版本号规范：V主.次.补丁（见 README） */
+var APP_VERSION = 'v2.5.1';   /* 版本号规范：V主.次.补丁（见 README） */
 var SEEN_VER_KEY = 'sqzy-seen-ver';
 var UPDATE_BASE = 'https://gitee.com/xyz-225648/sqbwzxsj/raw/master/';
 /* 页面热更新（version.txt）的发行版 tag：主要用来取 index.html 附件，跟页面版本号走。
    程序本体（exe/apk）的下载 tag 在 program.txt 里单独记（= 程序本体版本），两者分开算；
    只有 program.txt 拿不到时才拿 RELEASE_TAG 兜底。 */
-var RELEASE_TAG = 'v2.5.0';
+var RELEASE_TAG = 'v2.5.1';
 var latestInfo = null;
 /* 程序本体（exe/apk）版本：网页自己能热更新，程序本体不能 —— 所以要单独比一次 */
 var SHELL_SEEN_KEY = 'sqzy-seen-shell';
@@ -1792,7 +1811,7 @@ var shellAutoDl = false;   /* 本次会话内，新版本的安装包只自动�
 var shellVer = null;        /* 当前壳自报的版本；拿不到就是 null（网页版 / 老版 exe） */
 var programInfo = null;     /* 仓库里 program.txt 的内容 */
 var notifyCfg = { on:true, before:true, next:true, start:false, end:false, min:5,
-                  tracks:[true,true,true,true] };
+                  tracks:[true,true,true,true], byName:{} };
 /* 配置从 localStorage / 壳文件里读回来时类型可能不对（字符串 min 会让 === 恒 false、静默漏提醒），
    落值后统一归正：min 钳到 1..30，开关全部布尔化。 */
 function normCfg(){
@@ -2076,27 +2095,53 @@ function showUpdateDialog(info){
 
   var note = document.createElement('div');
   note.className = 'setnote';
-  note.textContent = '电脑版：网页内容会自动更新，无需操作。手机版点下面按钮下载新版 apk（电脑版不用点，页面内容会自动更新），覆盖安装即可（不会丢数据）。';
 
-  var apk = document.createElement('a');
-  apk.className = 'settest';
-  apk.style.display = 'block';
-  apk.style.textAlign = 'center';
-  apk.style.textDecoration = 'none';
-  apk.style.boxSizing = 'border-box';
+  /* 按钮按平台给：
+       安卓  → 下载新版 apk；
+       桌面壳且程序本体落后 → 一键更新（下载→校验→退出替换→重启）；
+       桌面壳但只是页面新版本 → 不给按钮（页面会自动更新，别把人带去旧 release）；
+       纯浏览器 → 刷新页面。 */
+  var _android = isAndroid();
+  var _desk = !_android && !!apiBase();
+  var _behind = !!(_desk && programInfo && programInfo.exe && verNum(programInfo.exe) > verNum(shellVer || 'v0.0.0'));
   var apkInfo = programInfo || latestInfo;   /* 安装包信息优先用 program.txt（含直链/目标版本） */
-  apk.setAttribute('data-url', shellAssetUrl(apkInfo, 'apk'));
-  apk.href = apk.getAttribute('data-url');
-  apk.target = '_blank';
-  apk.rel = 'noopener';
-  apk.textContent = isAndroid() ? '一键下载安装包' : '去发行版页面看看';
-  if (isAndroid()){
-    apk.textContent = '一键下载安装包（存成 .apk）';
-    apk.href = 'javascript:void 0';
+  function mkBtn(txt){
+    var a = document.createElement('a');
+    a.className = 'settest';
+    a.style.display = 'block';
+    a.style.textAlign = 'center';
+    a.style.textDecoration = 'none';
+    a.style.boxSizing = 'border-box';
+    a.setAttribute('data-url', shellAssetUrl(apkInfo, 'apk'));
+    a.href = 'javascript:void 0';
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = txt;
+    return a;
+  }
+  var apk = null;
+  if (_android){
+    apk = mkBtn('一键下载安装包（存成 .apk）');
     apk.addEventListener('click', function(ev){
       ev.preventDefault();
       downloadApkSmart(programInfo || latestInfo, true);
     });
+    note.textContent = '手机版：点下面按钮下载新版 apk，覆盖安装即可（不会丢数据）；课表内容会自动更新。';
+  } else if (_desk){
+    if (_behind){
+      apk = mkBtn('一键更新（下载完自动替换重启）');
+      apk.onclick = function(ev){ ev.preventDefault(); downloadExeSmart(programInfo); };
+      note.textContent = '程序本体也有新版：点下面按钮下载、校验并自动替换重启。网页内容会自动更新。';
+    } else {
+      note.textContent = '网页内容会自动更新：约 1 分钟内会自动换成新版页面，不用重新下载安装包。';
+    }
+  } else {
+    apk = mkBtn('刷新页面用新版');
+    apk.onclick = function(ev){
+      ev.preventDefault();
+      try { location.reload(); } catch (e) {}
+    };
+    note.textContent = '刷新页面即可用上新版（或下次打开时自动加载）。';
   }
 
   var later = document.createElement('button');
@@ -2107,18 +2152,8 @@ function showUpdateDialog(info){
   later.textContent = '稍后再说';
 
   card.appendChild(head); card.appendChild(body); card.appendChild(note);
-    /* 桌面版：按钮直连"一键更新"（下载→校验→退出替换→重启）；只有确实落后于发布版本时才提供 */
-  if (!isAndroid()){
-    var _behind = !!(programInfo && programInfo.exe && verNum(programInfo.exe) > verNum(shellVer || 'v0.0.0'));
-    apk.textContent = _behind ? '一键更新（下载完自动替换重启）' : '去发行版页面看看';
-    apk.href = 'javascript:void 0';
-    apk.onclick = function(ev){
-      ev.preventDefault();
-      if (_behind) downloadExeSmart(programInfo);
-      else openExternal(shellDownloadUrl(programInfo || latestInfo));
-    };
-  }
-  card.appendChild(apk); card.appendChild(later);
+  if (apk) card.appendChild(apk);
+  card.appendChild(later);
   wrap.appendChild(card);
   document.body.appendChild(wrap);
 
@@ -2604,7 +2639,9 @@ function checkNotify(){
   for (var k = 0; k <= span; k++){
     (function(mm){
       TRACKS.forEach(function(t, i){
-        if (!notifyCfg.tracks[i]) return;
+        var _on = (notifyCfg.byName && typeof notifyCfg.byName[t.name] === 'boolean')
+                  ? notifyCfg.byName[t.name] : !!notifyCfg.tracks[i];
+        if (!_on) return;
         var cur = segAtMin(i, mm), prev = segAtMin(i, mm - 1);
         if (notifyCfg.end && isClassSeg(prev) && prev.e === mm)
           fireNotify(i, mm, 'end', t.name + ' · 下课了', prev.label + ' ' + fmt(prev.s) + '–' + fmt(prev.e));
@@ -2642,8 +2679,16 @@ function applyTheme(mode){
   if (tc) tc.setAttribute('content', eff === 'dark' ? '#0b1220' : '#0f172a');
   var sel = document.getElementById('setTheme'); if (sel) sel.value = mode;
 }
+function densitySupported(){
+  try { return !!(window.CSS && window.CSS.supports && window.CSS.supports('zoom', '0.92')); } catch (e) { return false; }
+}
 function applyDensity(mode){
   mode = (mode === 'compact' || mode === 'cozy') ? mode : 'normal';
+  if (mode !== 'normal' && !densitySupported()){
+    /* 老内核（部分国产 WebView）不支持 CSS zoom：别静默失灵，回退标准并提示 */
+    mode = 'normal';
+    try { inPageToast('当前内核不支持字号缩放', '字号密度已恢复为「标准」'); } catch (e) {}
+  }
   try { localStorage.setItem(DENSITY_KEY, mode); } catch (e) {}
   if (mode === 'normal') document.documentElement.removeAttribute('data-density');
   else document.documentElement.setAttribute('data-density', mode);
@@ -2887,6 +2932,8 @@ function initSettings(){
     if (isNaN(i)) return;
     e.preventDefault();
     notifyCfg.tracks[i] = !notifyCfg.tracks[i];
+    if (!notifyCfg.byName || typeof notifyCfg.byName !== 'object') notifyCfg.byName = {};
+    if (TRACKS[i]) notifyCfg.byName[TRACKS[i].name] = !!notifyCfg.tracks[i];
     saveCfg(); refreshSetUI();
   });
 
@@ -3505,9 +3552,12 @@ function setToday(v, showToast){
 
 /* ===== 公告条运行时（notices.txt）=====
    读取顺序：桌面壳 /file?name=notices.txt → 回落 readRemoteText（安卓桥 / GitHub 镜像）。
-   失败时用 localStorage 里上次内容并标「离线缓存」；过期公告按当天日期自动消失。 */
+   失败时用 localStorage 里上次内容并标「离线缓存」；过期公告按当天日期自动消失。
+   展示规则：urgent（紧急）常驻展开、排最前、不参与轮播；其余轮播（4 秒，带 i/N 角标），
+   用户点开某条后暂停轮播直到收起；公告内容每 10 分钟重拉一次（内容变了才重绘）。 */
 var NOTICES = [], NOTICES_OFFLINE = false, NOTICE_TIMER = null, NOTICE_IDX = 0, NOTICE_DAY = '';
 var NOTICE_OPEN = {}, NOTICE_SEEN_KEY = 'sqzy-seen-notice', NOTICE_CACHE_KEY = 'sqzy-notices-raw';
+var NOTICE_RAW = '', NOTICE_LAST_FETCH = 0, NOTICE_REFRESH_MS = 600000;   /* 10 分钟重拉一次 */
 function noticeEsc(s){
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
          .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -3529,24 +3579,27 @@ function noticeDot(){
   for (var i = 0; i < act.length; i++){ if (seen.indexOf(act[i].title) < 0){ unread = true; break; } }
   btn.classList.toggle('dot', unread);
 }
-function noticeItemHtml(n, i, cur){
-  var open = (n.level === 'urgent') || !!NOTICE_OPEN[n.title];
-  var cls = 'notice-item lvl-' + n.level + (open ? ' open' : '') + (cur ? ' cur' : '');
+function noticeItemHtml(n, i, cur, total){
+  var isU = n.level === 'urgent';
+  var open = isU || !!NOTICE_OPEN[n.title];
+  var cls = 'notice-item lvl-' + n.level + (open ? ' open' : '') + (isU ? ' stuck' : '') + (cur ? ' cur' : '');
+  var idx = (!isU && total > 1) ? '<span class="nidx">' + (i + 1) + '/' + total + '</span>' : '';
   return '<div class="' + cls + '" data-i="' + i + '" data-title="' + noticeEsc(n.title) + '">' +
-         '<span class="nt">' + noticeEsc(n.title) + '</span>' +
-         (NOTICES_OFFLINE ? '<span class="noff">离线缓存</span>' : '') +
+         idx + '<span class="nt">' + noticeEsc(n.title) + '</span>' +
          (n.body ? '<span class="nb">' + noticeEsc(n.body) + '</span>' : '') +
          '</div>';
 }
 function noticeStart(){
   if (NOTICE_TIMER){ clearInterval(NOTICE_TIMER); NOTICE_TIMER = null; }
-  var list = document.querySelectorAll('#noticeBar .notice-item');
-  if (list.length <= 1) return;
+  var rot = document.querySelectorAll('#noticeBar .notice-item:not(.stuck)');
+  if (rot.length <= 1) return;
+  /* 有展开的普通公告就不轮播（触屏也能安心读完）；紧急公告常驻，不影响这里的轮播 */
+  if (document.querySelector('#noticeBar .notice-item:not(.stuck).open')) return;
   NOTICE_TIMER = setInterval(function(){
-    var els = document.querySelectorAll('#noticeBar .notice-item');
-    if (!els.length) return;
-    NOTICE_IDX = (NOTICE_IDX + 1) % els.length;
-    [].slice.call(els).forEach(function(el, i){ el.classList.toggle('cur', i === NOTICE_IDX); });
+    var list = document.querySelectorAll('#noticeBar .notice-item:not(.stuck)');
+    if (list.length <= 1) return;
+    NOTICE_IDX = (NOTICE_IDX + 1) % list.length;
+    [].slice.call(list).forEach(function(el, i){ el.classList.toggle('cur', i === NOTICE_IDX); });
   }, 4000);
 }
 function renderNotices(keepIdx){
@@ -3558,21 +3611,49 @@ function renderNotices(keepIdx){
   var act = activeNotices(NOTICES, today);
   noticeDot();
   if (!act.length){ bar.className = 'notices'; bar.innerHTML = ''; return; }
+  var tset = {};
+  act.forEach(function(n){ tset[n.title] = 1; });
+  Object.keys(NOTICE_OPEN).forEach(function(k){ if (!tset[k]) delete NOTICE_OPEN[k]; });
+  var urgent = act.filter(function(n){ return n.level === 'urgent'; });
+  var rot = act.filter(function(n){ return n.level !== 'urgent'; });
   if (!keepIdx) NOTICE_IDX = 0;
-  if (NOTICE_IDX >= act.length) NOTICE_IDX = 0;
+  if (NOTICE_IDX >= rot.length) NOTICE_IDX = 0;
+  var html = NOTICES_OFFLINE ? '<div class="notices-off">离线缓存</div>' : '';
+  /* 紧急公告常驻展开、排最前、不参与轮播 */
+  urgent.forEach(function(n){ html += noticeItemHtml(n, -1, false, 0); });
+  rot.forEach(function(n, i){ html += noticeItemHtml(n, i, i === NOTICE_IDX, rot.length); });
   bar.className = 'notices on';
-  bar.innerHTML = act.map(function(n, i){ return noticeItemHtml(n, i, i === NOTICE_IDX); }).join('');
+  bar.innerHTML = html;
   bar.onmouseenter = function(){ if (NOTICE_TIMER){ clearInterval(NOTICE_TIMER); NOTICE_TIMER = null; } };
   bar.onmouseleave = function(){ noticeStart(); };
   noticeStart();
 }
 function applyNotices(text, offline){
   var r = parseNotices(text || '');
+  var txt = text || '';
+  var changed = (txt !== NOTICE_RAW) || (!!offline !== NOTICES_OFFLINE) || (!!txt !== !!NOTICE_RAW);
+  NOTICE_RAW = txt;
   NOTICES = r.items;
   NOTICES_OFFLINE = !!offline;
   if (!offline && text){ try { localStorage.setItem(NOTICE_CACHE_KEY, text); } catch (e) {} }
-  renderNotices(false);
+  if (changed) renderNotices(false);
   return r;
+}
+function loadNotices(){
+  try{
+    NOTICE_LAST_FETCH = Date.now();
+    var base = (typeof apiBase === 'function') ? apiBase() : '';
+    function viaRemote(){
+      if (typeof readRemoteText === 'function') readRemoteText('notices.txt', function(t){
+        if (t) applyNotices(t, false);
+      });
+    }
+    if (base){
+      fetch(base + '/file?' + apiQs() + '&name=notices.txt').then(function(r){ return r.json(); })
+        .then(function(o){ if (o && o.ok && o.text) applyNotices(o.text, false); else viaRemote(); })
+        .catch(viaRemote);
+    } else viaRemote();
+  }catch(e){}
 }
 (function(){
   function boot(){
@@ -3592,21 +3673,14 @@ function applyNotices(text, offline){
           renderNotices(true);
         });
       }
-      var base = (typeof apiBase === 'function') ? apiBase() : '';
-      function viaRemote(){
-        if (typeof readRemoteText === 'function') readRemoteText('notices.txt', function(t){
-          if (t) applyNotices(t, false);
-        });
-      }
-      if (base){
-        fetch(base + '/file?' + apiQs() + '&name=notices.txt').then(function(r){ return r.json(); })
-          .then(function(o){ if (o && o.ok && o.text) applyNotices(o.text, false); else viaRemote(); })
-          .catch(viaRemote);
-      } else viaRemote();
+      loadNotices();
     }catch(e){}
   }
   function tick(){
-    try { if (calKey(new Date()) !== NOTICE_DAY) renderNotices(false); } catch (e) {}
+    try{
+      if (calKey(new Date()) !== NOTICE_DAY) renderNotices(false);
+      if (Date.now() - NOTICE_LAST_FETCH >= NOTICE_REFRESH_MS) loadNotices();   /* 每 10 分钟重拉，内容变了才重绘 */
+    }catch(e){}
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot, 0);
   setInterval(tick, 60000);
