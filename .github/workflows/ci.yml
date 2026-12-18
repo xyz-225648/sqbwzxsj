@@ -46,3 +46,6 @@ jobs:
 
       - name: 更新解析单元测试
         run: python test_update_common.py
+
+      - name: 程序清单生成自检（缺包沿用/拒绝）
+        run: python test_make_program_txt.py
