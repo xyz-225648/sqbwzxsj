@@ -120,6 +120,24 @@ assert('当天 saturday → 今天下午开始放假',
        hcl({days:0, tpl:'saturday'}) === '今天下午开始放假', hcl({days:0, tpl:'saturday'}));
 assert('没有假期（null）→ 不显示', hcl(null) === '', String(hcl(null)));
 
+// ---- 7b2. 公告 parseNotices / activeNotices ----
+const PN = sandbox.parseNotices;
+const pn = PN('# 注释\n2026-12-18~2026-12-19 warn 图书馆闭馆 | 18–19 日电路检修，自习请到三教\n2026-12-22 info 元旦调课通知 | 12/31 下午不上课\n2026-12-25 urgent 紧急停课 | # 直接放假\n2026-13-01 info 坏日期 | x\n2026-12-24 panic 未知级别 | x\n2026-12-24 info | 无标题');
+assert('parseNotices 合法 3 条 + 坏行 3 条', pn.items.length === 3 && pn.bad === 3, 'items=' + pn.items.length + ' bad=' + pn.bad);
+const pn0 = pn.items[0];
+assert('parseNotices 区间/级别/标题/正文',
+       pn0.s === '2026-12-18' && pn0.e === '2026-12-19' && pn0.level === 'warn'
+       && pn0.title === '图书馆闭馆' && pn0.body === '18–19 日电路检修，自习请到三教', JSON.stringify(pn0));
+const pn1 = pn.items[1];
+assert('parseNotices 单日 → e=s',
+       pn1.s === '2026-12-22' && pn1.e === '2026-12-22' && pn1.level === 'info', JSON.stringify(pn1));
+const pn2 = pn.items[2];
+assert('parseNotices 行尾 # 注释被剥掉',
+       pn2.level === 'urgent' && pn2.title === '紧急停课' && pn2.body === '', JSON.stringify(pn2));
+assert('activeNotices 区间内命中', sandbox.activeNotices(pn.items, '2026-12-18').length === 1);
+assert('activeNotices 区间外不命中', sandbox.activeNotices(pn.items, '2026-12-20').length === 0);
+assert('activeNotices 单日当天命中', sandbox.activeNotices(pn.items, '2026-12-22').length === 1);
+
 // ---- 7c. 「今天按」手动覆盖只对当天有效（隔天作废并清掉） ----
 const ovStore = {};
 sandbox.safeGet = function(k){ return Object.prototype.hasOwnProperty.call(ovStore, k) ? ovStore[k] : null; };
