@@ -1797,13 +1797,13 @@ function initAnalytics(){
     setTimeout(function(){ track('打开', trackEnd()); }, 1500);
   } catch (e) {}
 }
-var APP_VERSION = 'v2.5.3';   /* 版本号规范：V主.次.补丁（见 README） */
+var APP_VERSION = 'v2.5.5';   /* 版本号规范：V主.次.补丁（见 README） */
 var SEEN_VER_KEY = 'sqzy-seen-ver';
 var UPDATE_BASE = 'https://gitee.com/xyz-225648/sqbwzxsj/raw/master/';
 /* 页面热更新（version.txt）的发行版 tag：主要用来取 index.html 附件，跟页面版本号走。
    程序本体（exe/apk）的下载 tag 在 program.txt 里单独记（= 程序本体版本），两者分开算；
    只有 program.txt 拿不到时才拿 RELEASE_TAG 兜底。 */
-var RELEASE_TAG = 'v2.5.3';
+var RELEASE_TAG = 'v2.5.5';
 var latestInfo = null;
 /* 程序本体（exe/apk）版本：网页自己能热更新，程序本体不能 —— 所以要单独比一次 */
 var SHELL_SEEN_KEY = 'sqzy-seen-shell';
@@ -2011,14 +2011,20 @@ function sheetOpen(el){
 function fitSheetCard(el){
   /* WebView2 里 100vh/vw 与 flex 居中在 DPI/横向溢出下不可靠（实测面板会偏右、上下溢出）。
      桌面端：JS 按视口像素水平居中，并测量实际高度后垂直居中；
-     手机/安卓端：保持长条形，交给 CSS flex 水平垂直居中。 */
+     手机/安卓端：保持长条形，交给 CSS flex 水平垂直居中。
+     注意：页面被 Ctrl+滚轮缩放过（html.style.zoom）时，innerWidth/innerHeight 是未缩放的视口像素，
+     而 getBoundingClientRect() 是缩放后的像素 —— 要先除以 zoom 换算到同一坐标系，
+     否则卡片按 1.1 倍渲染会超出窗口下沿（设置面板底部被截）。 */
   try{
     var card = el.querySelector('.sheet-card');
     if (!card) return;
-    var vw = window.innerWidth, vh = window.innerHeight;
+    var z = 1;
+    try { z = parseFloat(document.documentElement.style.zoom) || 1; } catch (e) { z = 1; }
+    if (!(z > 0.3 && z < 3.5)) z = 1;
+    var vw = window.innerWidth / z, vh = window.innerHeight / z;
     if (vw >= 701){
       var w = Math.max(320, Math.min(700, vw - 28));
-      var maxH = Math.max(200, vh - 40);
+      var maxH = Math.max(200, Math.round(vh - 40));
       card.style.position = 'absolute';
       card.style.left = Math.max(14, Math.round((vw - w) / 2)) + 'px';
       card.style.top = '20px';
@@ -2028,7 +2034,7 @@ function fitSheetCard(el){
       card.style.maxWidth = 'none';
       card.style.margin = '0';
       function centerY(){
-        var ch = card.getBoundingClientRect().height || card.offsetHeight;
+        var ch = (card.getBoundingClientRect().height || card.offsetHeight) / z;
         if (ch > 0) card.style.top = Math.max(10, Math.round((vh - ch) / 2)) + 'px';
       }
       setTimeout(centerY, 0);
