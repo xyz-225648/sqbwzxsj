@@ -171,6 +171,12 @@ if prog:
         % (prog.get('exe'), prog.get('apk'), shell_ver, apk_manifest_ver))
     say(prog.get('tag') == prog.get('exe') == prog.get('apk'),
         'program.txt 的 tag 与 exe/apk 版本一致（%s）' % prog.get('tag'))
+    # 清单必须带完整的 sha256/size：null 会让「一键更新」退化成下载但不校验
+    _p_miss = ([k for k in ('exeSha256', 'apkSha256')
+                if not isinstance(prog.get(k), str) or len(prog.get(k) or '') != 64]
+               + [k for k in ('exeSize', 'apkSize')
+                  if not isinstance(prog.get(k), (int, float))])
+    say(not _p_miss, 'program.txt 的 sha256/size 齐全（缺：%s）' % (', '.join(_p_miss) or '无'))
     if prog.get('tag'):
         prog_tag = prog.get('tag')
     # README 顶部的「程序本体」版本也要跟 program.txt 的 tag 对齐（页面版本单独一行已经验过）
