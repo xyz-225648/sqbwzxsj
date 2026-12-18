@@ -229,7 +229,7 @@ def cmd_sync():
             for path, label, urls in ASSETS:
                 src = asset_file(path, urls)
                 if not src:
-                    if url:
+                    if urls:
                         # 有官方直链却拿不到（本地没有 + 下载失败）是硬失败，不能静默 OK
                         print('    ✗ 拿不到 %s（官方直链下载失败），计入失败' % label)
                         bad += 1
