@@ -835,6 +835,32 @@ def run_all(cdp, url, vw, vh):
           '弹窗=%r' % (sd,))
     cdp.ev('window.SQZY_CLOSE_SHELL_DIALOG()')
     time.sleep(0.2)
+    # 安卓：页面新版本、程序本体已最新 → 不给安装包下载按钮（壳会自动热更页面）
+    cdp.ev('document.documentElement.setAttribute("data-android", "1")')
+    cdp.ev('window.SQZY_SETSHELL("v2.5.2")')
+    cdp.ev('window.SQZY_APPLYPROGRAM({exe:"v2.5.2", apk:"v2.5.2", tag:"v2.5.2"})')
+    time.sleep(0.3)
+    cdp.ev('document.querySelectorAll(".sheet.on .sheet-x").forEach(function(x){x.click();})')
+    cdp.ev('window.applyUpdateInfo({v:"v9.9.9", t:"2026-01-01 00:00"}, true)')
+    time.sleep(0.4)
+    ad = cdp.ev('''(function(){
+      var a = document.querySelector("#upDlg a");
+      var n = document.querySelector("#upDlg .setnote");
+      return {hasBtn: !!a, note: n ? n.textContent : ""};
+    })()''') or {}
+    check('安卓：只是页面新版本（程序本体已最新）→ 不提示下载安装包',
+          ad.get('hasBtn') is False and '自动更新' in (ad.get('note') or ''),
+          '结果=%r' % (ad,))
+    cdp.ev('document.querySelector("#upDlg .sheet-x").click()')
+    time.sleep(0.2)
+    cdp.ev('window.SQZY_SETSHELL("v2.4.7")')
+    cdp.ev('window.applyUpdateInfo({v:"v9.9.9", t:"2026-01-01 00:00"}, true)')
+    time.sleep(0.4)
+    ad2 = cdp.ev('(function(){var a=document.querySelector("#upDlg a");return a?{txt:a.textContent||""}:null;})()') or {}
+    check('安卓：程序本体也落后 → 给下载安装包按钮', '安装包' in (ad2.get('txt') or ''), '按钮=%r' % (ad2,))
+    cdp.ev('document.querySelector("#upDlg .sheet-x").click()')
+    time.sleep(0.2)
+    cdp.ev('document.documentElement.removeAttribute("data-android")')
     cdp.ev('window.SQZY_SETSHELL(null); delete window.SQZY_API;')
     cdp.ev('(function(){var x=document.querySelector("#upDlg .sheet-x"); if(x) x.click();})()')
     time.sleep(0.4)
