@@ -23,7 +23,7 @@ try:
 except Exception:
     pass
 
-from update_common import norm_ver
+from update_common import norm_ver, parse_program
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE_NAMES = ('宿迁职业技术学院作息时间表.html', 'index.html')
@@ -126,6 +126,7 @@ def main():
 
     run_gate('逻辑断言（周六/周日/放假/优先级）', ['node', 'verify_schedule.js'])
     run_gate('特殊日表格式校验', [sys.executable, 'check_calendar.py'])
+    run_gate('程序清单生成自检（缺包沿用/拒绝）', [sys.executable, 'test_make_program_txt.py'])
     run_gate('页面语法自检', [sys.executable, 'check_page.py', html])
     run_gate('渲染冒烟测试（无头浏览器）', [sys.executable, 'smoke_page.py', html])
     run_gate('交互遍历测试（无头浏览器 + CDP）', [sys.executable, 'functest_page.py', html])
@@ -153,6 +154,17 @@ def main():
     r = subprocess.run([sys.executable, 'make_program_txt.py', html, out, ver, stamp], cwd=HERE)
     if r.returncode != 0:
         print('  ✗ program.txt 生成失败，发布包不完整')
+        sys.exit(1)
+    # 防御：program.txt 的 sha256/size 必须齐全 —— 本地缺包又沿用不到时 make_program_txt 已拒绝，
+    # 这里再核一次，别让带 null 的残缺清单流出去（一键更新会退化成下载但不校验）。
+    try:
+        _pinfo = parse_program(io.open(os.path.join(out, 'program.txt'), encoding='utf-8').read())
+    except Exception:
+        _pinfo = None
+    _pbad = [k for k in ('exeSha256', 'apkSha256') if not (_pinfo or {}).get(k)] + \
+            [k for k in ('exeSize', 'apkSize') if not isinstance((_pinfo or {}).get(k), (int, float))]
+    if not _pinfo or _pbad:
+        print('  ✗ release/program.txt 不完整（缺 %s）—— 拒绝发布' % (', '.join(_pbad) or '解析失败'))
         sys.exit(1)
 
     rc = release_step(ver, out, html)
