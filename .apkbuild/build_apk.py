@@ -20,7 +20,18 @@ AJAR = os.path.join(PLATFORM, 'android.jar')
 JDKBIN = os.path.join(HERE, 'tools', 'jdk', 'bin')
 BUILD = os.path.join(HERE, 'build')
 OUT = os.path.normpath(os.path.join(HERE, '..', '宿迁职业技术学院作息时间表.apk'))
-PAGE = os.path.normpath(os.path.join(HERE, '..', '宿迁职业技术学院作息时间表.html'))
+def _page_file():
+    """仓库根只有 index.html（本地开发用中文名）。优先 index.html：谁 clone 下来都能复现打包；
+    本地没有时回退中文名。"""
+    root = os.path.normpath(os.path.join(HERE, '..'))
+    for n in ('index.html', '宿迁职业技术学院作息时间表.html'):
+        p = os.path.join(root, n)
+        if os.path.exists(p):
+            return p
+    raise SystemExit('找不到页面文件：index.html 或 宿迁职业技术学院作息时间表.html（请在仓库根目录执行）')
+
+
+PAGE = _page_file()
 
 
 def run(cmd, **kw):
