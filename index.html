@@ -14,6 +14,18 @@
 <script>/* 安卓（手机/平板 App）上「置顶」「切换横竖版」没意义，整页样式里直接不显示；
    这里尽早打标记，免得按钮先闪一下。 */
 if (/Android/i.test(navigator.userAgent || '')) document.documentElement.setAttribute('data-android', '1');</script>
+<script>/* 深浅色 / 字号密度：首帧前就打上 data-theme / data-density，避免白闪（设置面板里可改）。 */
+(function(){
+  try{
+    var t = localStorage.getItem('sqzy-theme') || 'auto';
+    var dark = t === 'dark' || (t !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    var h = document.documentElement;
+    h.setAttribute('data-theme', dark ? 'dark' : 'light');
+    h.setAttribute('data-theme-mode', t);
+    var d = localStorage.getItem('sqzy-density') || 'normal';
+    if (d === 'compact' || d === 'cozy') h.setAttribute('data-density', d);
+  }catch(e){}
+})();</script>
 <style>
   :root{
     --am:#2563eb;      /* 上午正课 */
@@ -146,6 +158,19 @@ if (/Android/i.test(navigator.userAgent || '')) document.documentElement.setAttr
   }
   .daynote{flex:1 1 100%;font-size:12px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:6px 10px}
   .holiday-cd{flex:1 1 100%;font-size:12px;font-weight:700;color:#065f46;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:6px 10px}
+  /* ---------- 公告条（notices.txt） ---------- */
+  .notices{display:none;flex-direction:column;gap:6px;margin:14px 0 0}
+  .notices.on{display:flex}
+  .notice-item{border-radius:10px;border:1px solid #bfdbfe;background:#eff6ff;color:#1e40af;font-size:12.5px;line-height:1.6;padding:8px 12px;cursor:pointer;display:none}
+  .notice-item.cur{display:block}
+  .notice-item.lvl-warn{border-color:#fde68a;background:#fffbeb;color:#92400e}
+  .notice-item.lvl-urgent{border-color:#fecaca;background:#fef2f2;color:#991b1b;cursor:default}
+  .notice-item .nt{font-weight:700}
+  .notice-item .nb{display:none;margin-left:6px}
+  .notice-item.open .nb{display:inline}
+  .notice-item .noff{margin-left:6px;font-size:11px;opacity:.75;border:1px solid currentColor;border-radius:6px;padding:0 4px}
+  .setbtn{position:relative}
+  .setbtn.dot::after{content:"";position:absolute;top:-3px;right:-3px;width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 2px rgba(15,23,42,.6)}
 
   /* ---------- 甘特总览 ---------- */
   .gantt{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px 16px;box-shadow:0 3px 14px rgba(15,23,42,.06)}
@@ -402,6 +427,61 @@ if (/Android/i.test(navigator.userAgent || '')) document.documentElement.setAttr
     .devbox,.g-hint,.guide,.totop{display:none !important}
     html[data-device="mobile"] .g-grid{min-width:0}
   }
+
+  /* ---------- 字号 / 密度（三档，缩放在整页容器上，百分比布局不受影响） ---------- */
+  html[data-density="compact"] .page{zoom:.92}
+  html[data-density="cozy"] .page{zoom:1.06}
+
+  /* ---------- 深色主题（html[data-theme="dark"]） ---------- */
+  html[data-theme="dark"]{
+    color-scheme:dark;
+    --ink:#e2e8f0; --ink2:#94a3b8; --line:#1e293b; --card:#111827; --guide:#cbd5e1;
+    --am:#3b82f6; --pm:#38bdf8; --eve:#34d399; --night:#a78bfa; --close:#f87171; --now:#fb7185;
+  }
+  html[data-theme="dark"] body{background:#0b1220;color:var(--ink)}
+  html[data-theme="dark"] .nowitem{background:#0f172a;border-color:#1e293b}
+  html[data-theme="dark"] .nowitem.live{background:#2a1215;border-color:#7f1d1d}
+  html[data-theme="dark"] .nowitem.live span{color:#fda4af}
+  html[data-theme="dark"] .nowitem:active{background:#1e293b;border-color:#334155}
+  html[data-theme="dark"] .nowitem .cd.end{color:#fda4af}
+  html[data-theme="dark"] .nowitem .cd.next{color:#93c5fd}
+  html[data-theme="dark"] .daynote{color:#fcd34d;background:#2a2410;border-color:#78350f}
+  html[data-theme="dark"] .daynote.ovnote{color:#93c5fd;background:#0f1c33;border-color:#1e3a8a}
+  html[data-theme="dark"] .holiday-cd{color:#6ee7b7;background:#062a20;border-color:#065f46}
+  html[data-theme="dark"] .notice-item{border-color:#1e3a8a;background:#0f1c33;color:#93c5fd}
+  html[data-theme="dark"] .notice-item.lvl-warn{border-color:#78350f;background:#2a2410;color:#fcd34d}
+  html[data-theme="dark"] .notice-item.lvl-urgent{border-color:#7f1d1d;background:#2a1215;color:#fca5a5}
+  html[data-theme="dark"] .g-lane .g-area{border-top-color:#1e293b}
+  html[data-theme="dark"] .grid{background:#16213a}
+  html[data-theme="dark"] .grid.major{background:#1e2c47}
+  html[data-theme="dark"] .bar.free{background:#1e293b;color:#64748b}
+  html[data-theme="dark"] .gchip{background:rgba(15,23,42,.94);border-color:#334155;color:#e2e8f0}
+  html[data-theme="dark"] .gchip.cat-gap,html[data-theme="dark"] .gchip.cat-off,html[data-theme="dark"] .gchip.cat-prep{color:#94a3b8;border-color:#1e293b}
+  html[data-theme="dark"] .gchip.cat-closed{background:#3b1010;border-color:#7f1d1d;color:#fca5a5}
+  html[data-theme="dark"] .vt-head-cell b{background:#1e293b;color:#e2e8f0}
+  html[data-theme="dark"] .vt-head-cell:active b{background:#1e3a8a;color:#bfdbfe}
+  html[data-theme="dark"] .vt-col{border-left-color:#1e293b}
+  html[data-theme="dark"] .vt-hline{background:#16213a}
+  html[data-theme="dark"] .vt-hline.major{background:#1e2c47}
+  html[data-theme="dark"] .vt-blk.free{background:#1e293b;color:#64748b}
+  html[data-theme="dark"] .vt-chip{background:rgba(15,23,42,.96)}
+  html[data-theme="dark"] .vt-chip b{color:#e2e8f0}
+  html[data-theme="dark"] .vt-chip i{color:#94a3b8}
+  html[data-theme="dark"] .vt-close-tag{background:rgba(15,23,42,.92);color:#fca5a5}
+  html[data-theme="dark"] .vtl .dot{box-shadow:0 0 0 3px var(--card)}
+  html[data-theme="dark"] .vtl li.live{background:#2a1215}
+  html[data-theme="dark"] footer{color:#94a3b8}
+  html[data-theme="dark"] .sheet-card{background:#111827;border:1px solid #1e293b}
+  html[data-theme="dark"] .sheet-head b{color:var(--ink)}
+  html[data-theme="dark"] .sheet-x{color:#94a3b8}
+  html[data-theme="dark"] .sheet-x:hover{background:#1f2937;color:#e2e8f0}
+  html[data-theme="dark"] .setsec{color:#94a3b8;border-top-color:#1e293b}
+  html[data-theme="dark"] .setrow{color:var(--ink)}
+  html[data-theme="dark"] .setrow input[type=number],html[data-theme="dark"] .setrow select{background:#0f172a;color:#e2e8f0;border-color:#334155}
+  html[data-theme="dark"] .setgrid label{border-color:#1e293b}
+  html[data-theme="dark"] .setgrid label.on{border-color:#1d4ed8;background:#172554}
+  html[data-theme="dark"] .setnote.hi{color:#fbbf24}
+  html[data-theme="dark"] .g-name{color:var(--ink)}
 </style>
 </head>
 <body>
@@ -419,6 +499,7 @@ if (/Android/i.test(navigator.userAgent || '')) document.documentElement.setAttr
     </div>
   </header>
 
+  <div class="notices" id="noticeBar"></div>
   <div class="nowbar" id="nowBar"></div>
   <div class="gantt">
     <div class="g-scroll">
@@ -493,13 +574,31 @@ var ALL_TRACKS = [
     satTimes:['8:30-9:15','9:25-10:10','10:20-11:05','11:15-12:00','12:00-19:00','12:00-19:00','12:00-19:00','12:00-19:00','12:00-19:00','12:00-19:00','12:00-19:00','12:00-19:00','12:00-19:00'] }
 ];
 
-/* 可选学院（opt:true）默认不显示，只有用户在本机设置里打开才出现。
-   过滤在模板构建之前完成，下游（甘特/卡片/倒计时/通知）全部按可见学院走。 */
-var SHOW_KEY = 'sqzy-show-tracks';
-function shownTracks(){
-  try { var a = JSON.parse(localStorage.getItem(SHOW_KEY) || '[]'); return a instanceof Array ? a : []; } catch (e) { return []; }
+/* 「只看我的学院」：sqzy-my-tracks 存选中的学院名数组（缺省/空 → 4 个基础学院全显示）。
+   旧 key sqzy-show-tracks（当年只控制「专业基础」显不显示）继续兼容读取。
+   过滤在模板构建之前完成，下游（甘特/卡片/倒计时/通知）全部按可见学院走 —— 隐藏即不提醒。 */
+var SHOW_KEY = 'sqzy-my-tracks';
+var LEGACY_SHOW_KEY = 'sqzy-show-tracks';
+function defaultShownTracks(){
+  return ALL_TRACKS.filter(function(t){ return !t.opt; }).map(function(t){ return t.name; });
 }
-var WEEKDAY_TRACKS = ALL_TRACKS.filter(function(t){ return !t.opt || shownTracks().indexOf(t.name) >= 0; });
+function shownTracks(){
+  try {
+    var raw = localStorage.getItem(SHOW_KEY);
+    if (raw){
+      var a = JSON.parse(raw);
+      if (a instanceof Array){
+        var sel = ALL_TRACKS.filter(function(t){ return a.indexOf(t.name) >= 0; }).map(function(t){ return t.name; });
+        return sel.length ? sel : defaultShownTracks();     /* 全不选 = 没选 → 默认视图 */
+      }
+    }
+    var old = JSON.parse(localStorage.getItem(LEGACY_SHOW_KEY) || '[]');
+    if (old instanceof Array && old.length)
+      return ALL_TRACKS.filter(function(t){ return !t.opt || old.indexOf(t.name) >= 0; }).map(function(t){ return t.name; });
+  } catch (e) {}
+  return defaultShownTracks();
+}
+var WEEKDAY_TRACKS = ALL_TRACKS.filter(function(t){ return shownTracks().indexOf(t.name) >= 0; });
 
 /* ===================== 多套作息模板 =====================
    基础数据：工作日(周一~五)沿用 WEEKDAY_TRACKS；
@@ -520,7 +619,7 @@ var SATURDAY_TRACKS = [], SUNDAY_TRACKS = [], HOLIDAY_TRACKS = [], EVENT_TRACKS 
    base URL（gitee.com），壳把它当外链丢给浏览器 —— 点一下开关就跳出应用。
    所以这里就地重算 + 重绘。 */
 function rebuildTemplates(){
-  var list = ALL_TRACKS.filter(function(t){ return !t.opt || shownTracks().indexOf(t.name) >= 0; });
+  var list = ALL_TRACKS.filter(function(t){ return shownTracks().indexOf(t.name) >= 0; });
   WEEKDAY_TRACKS = list;
   SATURDAY_TRACKS = list.map(function(t){
     return { name:t.name, close:'19:00', accent:t.accent, ink:t.ink, flash:t.flash, head:t.head, note:t.note,
@@ -549,6 +648,44 @@ function rebuildTemplates(){
     SCHEDULES.sunday.tracks = SUNDAY_TRACKS;
     SCHEDULES.holiday.tracks = HOLIDAY_TRACKS;
     SCHEDULES.event.tracks = EVENT_TRACKS;
+  }
+}
+
+/* 应用「只看我的学院」选择：重建模板 → 按学院名保留通知开关 → 清当天缓存 → 重绘。
+   隐藏即不提醒：TRACKS 只剩勾选的学院，checkNotify 只遍历 TRACKS。 */
+function setMyTracks(names){
+  var before = WEEKDAY_TRACKS.map(function(t){ return t.name; });
+  var oldFlags = (typeof notifyCfg === 'object' && notifyCfg && notifyCfg.tracks instanceof Array)
+               ? notifyCfg.tracks.slice() : [];
+  try { localStorage.setItem(SHOW_KEY, JSON.stringify(names)); } catch (e) {}
+  rebuildTemplates();
+  if (typeof notifyCfg === 'object' && notifyCfg){
+    notifyCfg.tracks = WEEKDAY_TRACKS.map(function(t){
+      var i = before.indexOf(t.name);
+      return (i >= 0 && oldFlags[i] !== undefined) ? oldFlags[i] : true;
+    });
+  }
+  syncTrackFlags();
+  try { if (pinned) unpin(); } catch (e) {}
+  try { if (vtPinned) vtUnpin(); } catch (e) {}
+  _curDay = '';
+  applySchedule();
+  saveCfg();
+  renderGantt(); renderCards(); renderVertical(); renderNow();
+  var h2 = document.getElementById('setTracks');
+  if (h2){
+    h2.innerHTML = TRACKS.map(function(t, i){
+      return '<label data-i="' + i + '"' + (notifyCfg.tracks[i] ? ' class="on"' : '') + '>' +
+             '<input type="checkbox"' + (notifyCfg.tracks[i] ? ' checked' : '') + '>' + t.name + '</label>';
+    }).join('');
+  }
+  var mh = document.getElementById('myTracks');
+  if (mh){
+    [].slice.call(mh.children).forEach(function(lab){
+      var on = names.indexOf(lab.getAttribute('data-name')) >= 0;
+      lab.className = on ? 'on' : '';
+      var cb = lab.querySelector('input'); if (cb) cb.checked = on;
+    });
   }
 }
 
@@ -617,6 +754,33 @@ function applyCalendar(text){
     if (applySchedule()) { renderGantt(); renderCards(); renderVertical(); renderNow(); }
   } catch(e){}
   return CAL_META;
+}
+/* ===================== 公告（notices.txt）=====================
+   格式（# 整行 / 行尾注释，与 calendar.txt 同款规则）：
+     YYYY-MM-DD[~YYYY-MM-DD]  级别(info|warn|urgent)  标题 | 正文
+   解析成 {items:[{s,e,level,title,body}],bad}；坏行跳过并计数。 */
+var NOTICE_LEVELS = { info:1, warn:1, urgent:1 };
+function parseNotices(text){
+  var items = [], bad = 0;
+  String(text || '').split(/\r?\n/).forEach(function(raw){
+    var line = raw.replace(/#.*$/, '').trim();
+    if (!line) return;
+    var m = /^(\d{4}-\d{2}-\d{2})(?:~(\d{4}-\d{2}-\d{2}))?\s+(\w+)\s+([\s\S]+)$/.exec(line);
+    if (!m){ bad++; return; }
+    var s = m[1], e = m[2] || m[1], level = m[3].toLowerCase(), rest = m[4];
+    if (!NOTICE_LEVELS[level] || e < s) { bad++; return; }
+    if (isNaN(new Date(s + 'T00:00:00')) || isNaN(new Date(e + 'T00:00:00'))) { bad++; return; }
+    var bar = rest.indexOf('|');
+    var title = (bar >= 0 ? rest.slice(0, bar) : rest).trim();
+    var body = bar >= 0 ? rest.slice(bar + 1).trim() : '';
+    if (!title){ bad++; return; }
+    items.push({ s: s, e: e, level: level, title: title, body: body });
+  });
+  items.sort(function(x, y){ return x.s < y.s ? -1 : x.s > y.s ? 1 : 0; });
+  return { items: items, bad: bad };
+}
+function activeNotices(items, todayKey){
+  return (items || []).filter(function(n){ return n.s <= todayKey && todayKey <= n.e; });
 }
 function holidayCountdown(d){
   /* 从校历表直接推「距放假还有几天」：找今天起最近的放假日（含今天）。
@@ -1614,13 +1778,13 @@ function initAnalytics(){
     setTimeout(function(){ track('打开', trackEnd()); }, 1500);
   } catch (e) {}
 }
-var APP_VERSION = 'v2.4.19';   /* 版本号规范：V主.次.补丁（见 README） */
+var APP_VERSION = 'v2.5.0';   /* 版本号规范：V主.次.补丁（见 README） */
 var SEEN_VER_KEY = 'sqzy-seen-ver';
 var UPDATE_BASE = 'https://gitee.com/xyz-225648/sqbwzxsj/raw/master/';
 /* 页面热更新（version.txt）的发行版 tag：主要用来取 index.html 附件，跟页面版本号走。
    程序本体（exe/apk）的下载 tag 在 program.txt 里单独记（= 程序本体版本），两者分开算；
    只有 program.txt 拿不到时才拿 RELEASE_TAG 兜底。 */
-var RELEASE_TAG = 'v2.4.19';
+var RELEASE_TAG = 'v2.5.0';
 var latestInfo = null;
 /* 程序本体（exe/apk）版本：网页自己能热更新，程序本体不能 —— 所以要单独比一次 */
 var SHELL_SEEN_KEY = 'sqzy-seen-shell';
@@ -2459,6 +2623,41 @@ function checkNotify(){
     })(m - k);
   }
 }
+/* ===================== 主题 / 字号密度 =====================
+   主题三态：auto 跟随系统 / light 浅色 / dark 深色；密度三档：compact / normal / cozy。
+   值存 localStorage，首帧由 <head> 里的内联脚本先打上 data-theme / data-density（避免白闪）。 */
+var THEME_KEY = 'sqzy-theme', DENSITY_KEY = 'sqzy-density';
+function resolveTheme(mode){
+  if (mode === 'dark' || mode === 'light') return mode;
+  try { return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'; }
+  catch (e) { return 'light'; }
+}
+function applyTheme(mode){
+  mode = (mode === 'light' || mode === 'dark') ? mode : 'auto';
+  try { localStorage.setItem(THEME_KEY, mode); } catch (e) {}
+  var eff = resolveTheme(mode), h = document.documentElement;
+  h.setAttribute('data-theme', eff);
+  h.setAttribute('data-theme-mode', mode);
+  var tc = document.querySelector('meta[name="theme-color"]');
+  if (tc) tc.setAttribute('content', eff === 'dark' ? '#0b1220' : '#0f172a');
+  var sel = document.getElementById('setTheme'); if (sel) sel.value = mode;
+}
+function applyDensity(mode){
+  mode = (mode === 'compact' || mode === 'cozy') ? mode : 'normal';
+  try { localStorage.setItem(DENSITY_KEY, mode); } catch (e) {}
+  if (mode === 'normal') document.documentElement.removeAttribute('data-density');
+  else document.documentElement.setAttribute('data-density', mode);
+  var sel = document.getElementById('setDensity'); if (sel) sel.value = mode;
+  try { if (typeof renderNow === 'function') renderNow(); } catch (e) {}
+}
+try {
+  if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').addEventListener){
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(){
+      try { if ((safeGet(THEME_KEY) || 'auto') === 'auto') applyTheme('auto'); } catch (e) {}
+    });
+  }
+} catch (e) {}
+
 function initSettings(){
   var devbox = document.querySelector('.devbox');
   if (devbox){
@@ -2476,6 +2675,9 @@ function initSettings(){
   sheet.className = 'sheet'; sheet.id = 'setSheet';
   var trackBoxes = TRACKS.map(function(t, i){
     return '<label data-i="' + i + '"><input type="checkbox">' + t.name + '</label>';
+  }).join('');
+  var myBoxes = ALL_TRACKS.map(function(t){
+    return '<label data-name="' + t.name + '"><input type="checkbox">' + t.name + '</label>';
   }).join('');
   sheet.innerHTML =
     '<div class="sheet-card">' +
@@ -2531,10 +2733,16 @@ function initSettings(){
           '<div class="setnote" id="calNote"></div>' +
           '<button class="settest" id="setTest" type="button">发一条测试通知</button>' +
           '<div class="setnote" id="setNote"></div>' +
-          '<div class="setsec">学院显示</div>' +
-          '<div class="setrow"><label><input type="checkbox" id="setOptTrack"> 显示「专业基础」学院（默认关闭）' +
-            '<span style="font-size:11px;color:#94a3b8;margin-left:6px">勾选后立即生效</span></label></div>' +
-          '<div class="setnote">四学院是默认视图；「专业基础」是可选项，关掉它就回到原来的四列。</div>' +
+          '<div class="setsec">学院显示（只看我的学院）</div>' +
+          '<div class="setgrid" id="myTracks">' + myBoxes + '</div>' +
+          '<div class="setnote">只显示、只提醒勾选的学院；默认 4 个基础学院，「专业基础」可选，至少保留一个。</div>' +
+          '<div class="setsec">外观</div>' +
+          '<div class="setrow"><label>主题：<select id="setTheme" style="margin-left:6px">' +
+            '<option value="auto">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option>' +
+          '</select></label></div>' +
+          '<div class="setrow"><label>字号密度：<select id="setDensity" style="margin-left:6px">' +
+            '<option value="compact">紧凑</option><option value="normal">标准</option><option value="cozy">宽松</option>' +
+          '</select></label></div>' +
           '<div class="setsec">关于</div>' +
           (ANALYTICS && ANALYTICS.id
             ? '<div class="setnote">访问统计：只记录打开次数、设备与系统类型、下载点击，不含个人信息，数字不对外展示。</div>'
@@ -2562,6 +2770,16 @@ function initSettings(){
   syncTrackFlags();             /* 冷启动也按可见学院补齐 tracks 长度（否则第 5 个学院永远收不到提醒） */
   refreshSetUI();
   adoptCfgFromShell();          /* 壳里那份更新的话，用它覆盖（快速重启不丢设置） */
+  var selTheme = document.getElementById('setTheme');
+  if (selTheme){
+    selTheme.value = safeGet(THEME_KEY) || 'auto';
+    selTheme.addEventListener('change', function(){ applyTheme(selTheme.value); });
+  }
+  var selDensity = document.getElementById('setDensity');
+  if (selDensity){
+    selDensity.value = safeGet(DENSITY_KEY) || 'normal';
+    selDensity.addEventListener('change', function(){ applyDensity(selDensity.value); });
+  }
   if (isAndroid()){
     var secName = document.getElementById('notifySecName');
     if (secName) secName.textContent = '通知';
@@ -2680,31 +2898,29 @@ function initSettings(){
   document.addEventListener('keydown', function(e){
     if (e.key === 'Escape' && sheet.classList.contains('on')) sheetClose(sheet);
   });
-  var optCb = document.getElementById('setOptTrack');
-  if (optCb){
-    optCb.checked = shownTracks().indexOf('专业基础') >= 0;
-    optCb.addEventListener('change', function(){
-      var list = shownTracks().filter(function(n){ return n !== '专业基础'; });
-      if (optCb.checked) list.push('专业基础');
-      try { localStorage.setItem(SHOW_KEY, JSON.stringify(list)); } catch (e) {}
-      /* 就地重建：安卓壳里 location.reload() 会跳到 base URL（gitee.com）变外部页面 */
-      rebuildTemplates();
-      _curDay = '';
-      applySchedule();
-      syncTrackFlags();
-      saveCfg();
-      renderGantt();
-      renderCards();
-      renderVertical();
-      renderNow();
-      var h2 = document.getElementById('setTracks');
-      if (h2){
-        h2.innerHTML = TRACKS.map(function(t, i){
-          return '<label data-i="' + i + '"' + (notifyCfg.tracks[i] ? ' class="on"' : '') + '>' +
-                 '<input type="checkbox"' + (notifyCfg.tracks[i] ? ' checked' : '') + '>' + t.name + '</label>';
-        }).join('');
-      }
-      try { inPageToast(optCb.checked ? '已加入「专业基础」' : '已回到四学院视图', '切换立即生效，不用重启'); } catch (e) {}
+  /* 只看我的学院：点哪个学院就切换它的显示（至少保留一个）；已隐藏的学院不显示也不提醒。 */
+  var myHost = document.getElementById('myTracks');
+  if (myHost){
+    [].slice.call(myHost.children).forEach(function(lab){
+      var on = shownTracks().indexOf(lab.getAttribute('data-name')) >= 0;
+      lab.className = on ? 'on' : '';
+      var cb = lab.querySelector('input'); if (cb) cb.checked = on;
+    });
+    myHost.addEventListener('click', function(e){
+      var lab = e.target;
+      while (lab && lab !== myHost && lab.tagName !== 'LABEL') lab = lab.parentNode;
+      if (!lab || lab === myHost) return;
+      e.preventDefault();
+      var name = lab.getAttribute('data-name');
+      var sel = shownTracks().slice();
+      var i = sel.indexOf(name);
+      if (i >= 0){
+        if (sel.length <= 1){ try { inPageToast('至少保留一个学院', '不能把学院全不显示'); } catch (_) {} return; }
+        sel.splice(i, 1);
+      } else sel.push(name);
+      var ordered = ALL_TRACKS.filter(function(t){ return sel.indexOf(t.name) >= 0; }).map(function(t){ return t.name; });
+      setMyTracks(ordered);   /* 就地重建：安卓壳里 location.reload() 会跳到 base URL 变外部页面 */
+      try { inPageToast(ordered.length === ALL_TRACKS.length ? '已显示全部学院' : '只看：' + ordered.join(' / '), '切换立即生效，不用重启'); } catch (_) {}
     });
   }
   var aboutBtn = document.getElementById('aboutCheck');
@@ -3285,6 +3501,116 @@ function setToday(v, showToast){
     }catch(e){}
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot, 0);
+})();
+
+/* ===== 公告条运行时（notices.txt）=====
+   读取顺序：桌面壳 /file?name=notices.txt → 回落 readRemoteText（安卓桥 / GitHub 镜像）。
+   失败时用 localStorage 里上次内容并标「离线缓存」；过期公告按当天日期自动消失。 */
+var NOTICES = [], NOTICES_OFFLINE = false, NOTICE_TIMER = null, NOTICE_IDX = 0, NOTICE_DAY = '';
+var NOTICE_OPEN = {}, NOTICE_SEEN_KEY = 'sqzy-seen-notice', NOTICE_CACHE_KEY = 'sqzy-notices-raw';
+function noticeEsc(s){
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+         .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function noticeSeen(){
+  try { var a = JSON.parse(localStorage.getItem(NOTICE_SEEN_KEY) || '[]'); return a instanceof Array ? a : []; } catch (e) { return []; }
+}
+function noticeMarkSeen(title){
+  try {
+    var a = noticeSeen();
+    if (a.indexOf(title) < 0){ a.push(title); localStorage.setItem(NOTICE_SEEN_KEY, JSON.stringify(a.slice(-50))); }
+  } catch (e) {}
+}
+function noticeDot(){
+  var btn = document.getElementById('setBtn');
+  if (!btn) return;
+  var seen = noticeSeen(), unread = false;
+  var act = activeNotices(NOTICES, calKey(new Date()));   /* 只看今天有效的公告：过期的不该一直顶着红点 */
+  for (var i = 0; i < act.length; i++){ if (seen.indexOf(act[i].title) < 0){ unread = true; break; } }
+  btn.classList.toggle('dot', unread);
+}
+function noticeItemHtml(n, i, cur){
+  var open = (n.level === 'urgent') || !!NOTICE_OPEN[n.title];
+  var cls = 'notice-item lvl-' + n.level + (open ? ' open' : '') + (cur ? ' cur' : '');
+  return '<div class="' + cls + '" data-i="' + i + '" data-title="' + noticeEsc(n.title) + '">' +
+         '<span class="nt">' + noticeEsc(n.title) + '</span>' +
+         (NOTICES_OFFLINE ? '<span class="noff">离线缓存</span>' : '') +
+         (n.body ? '<span class="nb">' + noticeEsc(n.body) + '</span>' : '') +
+         '</div>';
+}
+function noticeStart(){
+  if (NOTICE_TIMER){ clearInterval(NOTICE_TIMER); NOTICE_TIMER = null; }
+  var list = document.querySelectorAll('#noticeBar .notice-item');
+  if (list.length <= 1) return;
+  NOTICE_TIMER = setInterval(function(){
+    var els = document.querySelectorAll('#noticeBar .notice-item');
+    if (!els.length) return;
+    NOTICE_IDX = (NOTICE_IDX + 1) % els.length;
+    [].slice.call(els).forEach(function(el, i){ el.classList.toggle('cur', i === NOTICE_IDX); });
+  }, 4000);
+}
+function renderNotices(keepIdx){
+  var bar = document.getElementById('noticeBar');
+  if (!bar) return;
+  if (NOTICE_TIMER){ clearInterval(NOTICE_TIMER); NOTICE_TIMER = null; }
+  var today = calKey(new Date());
+  NOTICE_DAY = today;
+  var act = activeNotices(NOTICES, today);
+  noticeDot();
+  if (!act.length){ bar.className = 'notices'; bar.innerHTML = ''; return; }
+  if (!keepIdx) NOTICE_IDX = 0;
+  if (NOTICE_IDX >= act.length) NOTICE_IDX = 0;
+  bar.className = 'notices on';
+  bar.innerHTML = act.map(function(n, i){ return noticeItemHtml(n, i, i === NOTICE_IDX); }).join('');
+  bar.onmouseenter = function(){ if (NOTICE_TIMER){ clearInterval(NOTICE_TIMER); NOTICE_TIMER = null; } };
+  bar.onmouseleave = function(){ noticeStart(); };
+  noticeStart();
+}
+function applyNotices(text, offline){
+  var r = parseNotices(text || '');
+  NOTICES = r.items;
+  NOTICES_OFFLINE = !!offline;
+  if (!offline && text){ try { localStorage.setItem(NOTICE_CACHE_KEY, text); } catch (e) {} }
+  renderNotices(false);
+  return r;
+}
+(function(){
+  function boot(){
+    try{
+      var cached = null;
+      try { cached = localStorage.getItem(NOTICE_CACHE_KEY); } catch (e) {}
+      if (cached) applyNotices(cached, true);          /* 先显示缓存（标离线），拉到新的再换 */
+      var bar = document.getElementById('noticeBar');
+      if (bar && !bar.__sqzyBound){
+        bar.__sqzyBound = 1;
+        bar.addEventListener('click', function(e){
+          var it = (e.target && e.target.closest) ? e.target.closest('.notice-item') : null;
+          if (!it) return;
+          var title = it.getAttribute('data-title') || '';
+          noticeMarkSeen(title);
+          if (it.className.indexOf('lvl-urgent') < 0) NOTICE_OPEN[title] = !NOTICE_OPEN[title];
+          renderNotices(true);
+        });
+      }
+      var base = (typeof apiBase === 'function') ? apiBase() : '';
+      function viaRemote(){
+        if (typeof readRemoteText === 'function') readRemoteText('notices.txt', function(t){
+          if (t) applyNotices(t, false);
+        });
+      }
+      if (base){
+        fetch(base + '/file?' + apiQs() + '&name=notices.txt').then(function(r){ return r.json(); })
+          .then(function(o){ if (o && o.ok && o.text) applyNotices(o.text, false); else viaRemote(); })
+          .catch(viaRemote);
+      } else viaRemote();
+    }catch(e){}
+  }
+  function tick(){
+    try { if (calKey(new Date()) !== NOTICE_DAY) renderNotices(false); } catch (e) {}
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot, 0);
+  setInterval(tick, 60000);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) tick(); });
 })();
 
 /* ===== 提示条显示校历原因（改良版）=====
