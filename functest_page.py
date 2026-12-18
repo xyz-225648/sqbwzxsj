@@ -897,6 +897,99 @@ def run_all(cdp, url, vw, vh):
               bools(cdp, '!!document.querySelector("#cards .card.flash")'), '竖版表头没反应')
     cdp.send('Emulation.clearDeviceMetricsOverride')
 
+    # ---------- 13.5 只看我的学院（学院显示多选） ----------
+    myres = cdp.ev('''(function(){
+      var before = {lanes: document.querySelectorAll("#gGrid .g-lane").length,
+                    cards: document.querySelectorAll("#cards .card").length};
+      var labels = document.querySelectorAll("#myTracks label");
+      var target = null;
+      for (var i = 0; i < labels.length; i++) if (labels[i].getAttribute("data-name") === "通识教育") target = labels[i];
+      if (target) target.click();
+      return {before: before, clicked: !!target,
+              lanes: document.querySelectorAll("#gGrid .g-lane").length,
+              cards: document.querySelectorAll("#cards .card").length,
+              names: (window.TRACKS || []).map(function(t){ return t.name; }),
+              notify: ((window.SQZY_CFG && window.SQZY_CFG.tracks) || []).length,
+              saved: localStorage.getItem("sqzy-my-tracks"),
+              boxes: document.querySelectorAll("#setTracks label").length};
+    })()''') or {}
+    check('只看我的学院：取消「通识教育」后只剩 3 条泳道/卡片',
+          myres.get('clicked') is True and (myres.get('before') or {}).get('cards') == 4
+          and myres.get('lanes') == 3 and myres.get('cards') == 3
+          and myres.get('names') == ['信息设计', '信息基础', '女子教育'],
+          '结果=%r' % (myres,))
+    check('只看我的学院：通知开关和设置列表跟着缩到 3 个',
+          myres.get('notify') == 3 and myres.get('boxes') == 3, '结果=%r' % (myres,))
+    check('只看我的学院：选择写进 localStorage（sqzy-my-tracks）',
+          isinstance(myres.get('saved'), str) and '通识教育' not in myres.get('saved', ''),
+          'saved=%r' % (myres.get('saved'),))
+    back = cdp.ev('''(function(){
+      var labels = document.querySelectorAll("#myTracks label");
+      for (var i = 0; i < labels.length; i++) if (labels[i].getAttribute("data-name") === "通识教育") labels[i].click();
+      var r = {cards: document.querySelectorAll("#cards .card").length,
+               has: (window.TRACKS || []).some(function(t){ return t.name === "通识教育"; })};
+      localStorage.removeItem("sqzy-my-tracks");   /* 给后面的遗留 key 测试让路 */
+      return r;
+    })()''') or {}
+    check('只看我的学院：再点一次恢复该学院', back.get('cards') == 4 and back.get('has') is True, '结果=%r' % (back,))
+
+    # ---------- 13.6 公告条（notices.txt） ----------
+    nres = cdp.ev('''(function(){
+      localStorage.removeItem("sqzy-seen-notice");
+      var K = window.calKey(new Date());
+      var txt = K + " warn 测试公告A | 正文A\\n" + K + " urgent 测试公告B | 正文B\\n2000-01-01 info 过期公告 | 不该出现";
+      window.applyNotices(txt, true);
+      var bar = document.getElementById("noticeBar");
+      var items = bar ? bar.querySelectorAll(".notice-item") : [];
+      var cur = bar ? bar.querySelectorAll(".notice-item.cur") : [];
+      return {ok: !!(bar && bar.className.indexOf("on") >= 0), total: items.length, cur: cur.length,
+              off: bar ? bar.textContent.indexOf("离线缓存") >= 0 : false,
+              urgentOpen: items.length > 1 ? (items[1].className.indexOf("lvl-urgent") >= 0 && items[1].className.indexOf("open") >= 0) : false,
+              firstBodyHidden: items.length ? items[0].className.indexOf("open") < 0 : false,
+              dot: document.getElementById("setBtn").className.indexOf("dot") >= 0};
+    })()''') or {}
+    check('公告条：当日公告显示、过期公告过滤掉',
+          nres.get('ok') is True and nres.get('total') == 2 and nres.get('cur') == 1, '结果=%r' % (nres,))
+    check('公告条：离线缓存有标记', nres.get('off') is True, '结果=%r' % (nres,))
+    check('公告条：urgent 默认展开、普通默认折叠',
+          nres.get('urgentOpen') is True and nres.get('firstBodyHidden') is True, '结果=%r' % (nres,))
+    check('公告条：有未读时设置按钮带红点', nres.get('dot') is True, '结果=%r' % (nres,))
+    n2 = cdp.ev('''(function(){
+      var its = document.querySelectorAll("#noticeBar .notice-item");
+      if (its.length) its[0].click();
+      var it0 = document.querySelectorAll("#noticeBar .notice-item")[0];
+      var opened = it0 ? it0.className.indexOf("open") >= 0 : false;
+      var dot1 = document.getElementById("setBtn").className.indexOf("dot") >= 0;
+      var its2 = document.querySelectorAll("#noticeBar .notice-item");
+      if (its2.length > 1) its2[1].click();
+      var dot2 = document.getElementById("setBtn").className.indexOf("dot") >= 0;
+      return {opened: opened, dot1: dot1, dot2: dot2};
+    })()''') or {}
+    check('公告条：点一下展开并标已读（全读完红点消失）',
+          n2.get('opened') is True and n2.get('dot1') is True and n2.get('dot2') is False,
+          '结果=%r' % (n2,))
+    n3 = cdp.ev('''(function(){ window.applyNotices("", true); var bar = document.getElementById("noticeBar");
+      return {cls: bar.className, html: bar.innerHTML.length}; })()''') or {}
+    check('公告条：没有当日公告时自动隐藏',
+          'on' not in (n3.get('cls') or '') and n3.get('html') == 0, '结果=%r' % (n3,))
+
+    # ---------- 13.7 主题 / 字号密度 ----------
+    th = cdp.ev('''(function(){
+      window.applyTheme("dark");
+      var dark = document.documentElement.getAttribute("data-theme");
+      var saved = localStorage.getItem("sqzy-theme");
+      window.applyDensity("compact");
+      var de = document.documentElement.getAttribute("data-density");
+      var dsaved = localStorage.getItem("sqzy-density");
+      var sw = document.documentElement.scrollWidth, iw = window.innerWidth;
+      window.applyTheme("auto"); window.applyDensity("normal");
+      return {dark: dark, saved: saved, de: de, dsaved: dsaved, sw: sw, iw: iw};
+    })()''') or {}
+    check('主题切换生效并记忆（dark）', th.get('dark') == 'dark' and th.get('saved') == 'dark', '结果=%r' % (th,))
+    check('字号密度切换生效并记忆（compact）', th.get('de') == 'compact' and th.get('dsaved') == 'compact', '结果=%r' % (th,))
+    check('紧凑密度下没有横向溢出', (th.get('sw') or 0) <= (th.get('iw') or 0) + 1,
+          'scrollWidth=%r innerWidth=%r' % (th.get('sw'), th.get('iw')))
+
     # ---------- 14. 重启后「专业基础」通知开关不能丢（冷启动按可见学院补齐 tracks） ----------
     cdp.ev('(function(){ localStorage.setItem("sqzy-show-tracks", JSON.stringify(["专业基础"]));'
            ' localStorage.removeItem("sqzy-notify"); })()')
