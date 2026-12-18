@@ -120,6 +120,49 @@ def release_step(ver, out, html):
     return 0
 
 
+def _sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def check_bundle_page(html_bytes):
+    """壳版本 == 页面版本（同发）时，检查 exe / apk 内嵌的页面是否就是当前这一份。
+    apk 曾因打包脚本指向仓库里不存在的旧页面文件，裹着旧页面却带着新版本号。"""
+    ok = True
+    apk = os.path.join(HERE, '宿迁职业技术学院作息时间表.apk')
+    if not os.path.exists(apk):
+        print('  ✗ 找不到 %s（壳与页面同版本发布必须一起重打）' % os.path.basename(apk))
+        return False
+    try:
+        import zipfile
+        emb = zipfile.ZipFile(apk).read('assets/index.html')
+    except Exception as e:
+        print('  ✗ 读 APK 内嵌页面失败：%r' % (e,))
+        return False
+    if _sha(emb) != _sha(html_bytes):
+        print('  ✗ APK 内嵌页面 ≠ 本次发布页面（%s vs %s）—— apk 不是用这一份页面打的' % (_sha(emb)[:12], _sha(html_bytes)[:12]))
+        ok = False
+    exe = os.path.join(HERE, '宿迁职业技术学院作息时间表.exe')
+    if not os.path.exists(exe):
+        print('  ✗ 找不到 %s（壳与页面同版本发布必须一起重打）' % os.path.basename(exe))
+        return False
+    try:
+        from PyInstaller.archive.readers import CArchiveReader
+        a = CArchiveReader(exe)
+        names = [n for n in a.toc if n.lower().endswith('.html')]
+        data = a.extract(names[0]) if names else None
+        if isinstance(data, str):
+            data = data.encode('utf-8')
+    except Exception as e:
+        print('  ✗ 读 exe 内嵌页面失败：%r' % (e,))
+        return False
+    if not data or _sha(data) != _sha(html_bytes):
+        print('  ✗ exe 内嵌页面 ≠ 本次发布页面（%s vs %s）—— exe 不是用这一份页面打的' % ((_sha(data)[:12] if data else '无'), _sha(html_bytes)[:12]))
+        ok = False
+    if ok:
+        print('  ✓ exe / apk 内嵌页面与本次发布页面一致（%s…）' % _sha(html_bytes)[:12])
+    return ok
+
+
 def main():
     os.chdir(HERE)
     html = page_file()
@@ -167,6 +210,11 @@ def main():
     if not _pinfo or _pbad:
         print('  ✗ release/program.txt 不完整（缺 %s）—— 拒绝发布' % (', '.join(_pbad) or '解析失败'))
         sys.exit(1)
+    if (_pinfo or {}).get('apk') == ver:
+        # 程序本体与页面同版本：exe / apk 里裹的页面必须就是这一份
+        if not check_bundle_page(io.open(os.path.join(HERE, html), 'rb').read()):
+            print('  ✗ 程序内嵌页面校验未通过 —— 拒绝发布（重打 exe / apk 再来）')
+            sys.exit(1)
 
     rc = release_step(ver, out, html)
     if rc:
