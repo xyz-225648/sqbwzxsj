@@ -124,6 +124,39 @@ def _sha(b):
     return hashlib.sha256(b).hexdigest()
 
 
+def verify_release_assets(pinfo):
+    """提交 program.txt 之前：GET 一遍 exeUrl / apkUrl，必须 200 且 sha256 / 字节数对得上。
+    先有附件、再发清单 —— 否则会出现「页面喊程序本体有新版、点一键更新 404」的空窗。"""
+    import urllib.request
+    bad = 0
+    for url_key, sha_key, size_key in (('exeUrl', 'exeSha256', 'exeSize'),
+                                       ('apkUrl', 'apkSha256', 'apkSize')):
+        url = (pinfo or {}).get(url_key)
+        want_sha = ((pinfo or {}).get(sha_key) or '').lower()
+        want_size = (pinfo or {}).get(size_key)
+        if not url or not want_sha or not isinstance(want_size, (int, float)):
+            print('  ✗ program.txt 缺 %s / %s / %s，无法核对附件' % (url_key, sha_key, size_key))
+            bad += 1
+            continue
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': 'sqzy-publish/1.0'})
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                data = resp.read()
+                code = getattr(resp, 'status', None) or 200
+        except Exception as e:
+            print('  ✗ %s 取不到：%r' % (url_key, e))
+            bad += 1
+            continue
+        got_sha = hashlib.sha256(data).hexdigest()
+        if code != 200 or got_sha != want_sha or len(data) != int(want_size):
+            print('  ✗ %s 校验不过：HTTP %s / %d 字节 / sha %s（期望 %d 字节 / %s）'
+                  % (url_key, code, len(data), got_sha[:12], int(want_size), want_sha[:12]))
+            bad += 1
+            continue
+        print('  ✓ %s 可下载且一致（%d 字节，sha256 %s…）' % (url_key, len(data), got_sha[:12]))
+    return bad == 0
+
+
 def check_bundle_page(html_bytes):
     """壳版本 == 页面版本（同发）时，检查 exe / apk 内嵌的页面是否就是当前这一份。
     apk 曾因打包脚本指向仓库里不存在的旧页面文件，裹着旧页面却带着新版本号。"""
@@ -171,6 +204,7 @@ def main():
     run_gate('特殊日表格式校验', [sys.executable, 'check_calendar.py'])
     run_gate('公告栏格式校验', [sys.executable, 'check_notices.py'])
     run_gate('程序清单生成自检（缺包沿用/拒绝）', [sys.executable, 'test_make_program_txt.py'])
+    run_gate('更新器替换/等待逻辑自测', [sys.executable, 'test_updater.py'])
     run_gate('页面语法自检', [sys.executable, 'check_page.py', html])
     run_gate('渲染冒烟测试（无头浏览器）', [sys.executable, 'smoke_page.py', html])
     run_gate('交互遍历测试（无头浏览器 + CDP）', [sys.executable, 'functest_page.py', html])
@@ -219,6 +253,11 @@ def main():
     rc = release_step(ver, out, html)
     if rc:
         return rc
+    if '--no-release' not in sys.argv and _token_present():
+        # 先传附件、再发清单：清单里指向的 exe/apk 必须现在就下得动且 sha256 一致
+        if not verify_release_assets(_pinfo):
+            print('  ✗ 发行版附件还没就位/对不上 —— 先别提交 program.txt 上线')
+            sys.exit(1)
 
     print('=' * 48)
     print(' 发布包已生成： release/')
