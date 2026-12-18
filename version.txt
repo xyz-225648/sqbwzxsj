@@ -1,1 +1,1 @@
-window.SQZY_LATEST={"v": "v2.4.19", "h": "da1216bcf4d2ee10", "t": "2026-12-17 20:51"};
+window.SQZY_LATEST={"v": "v2.5.0", "h": "cb27d5325a092c9f", "t": "2026-12-18 11:34"};
