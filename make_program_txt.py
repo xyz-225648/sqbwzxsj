@@ -20,8 +20,15 @@ import re
 import sys
 import time
 import urllib.parse
+import urllib.request
+
+from update_common import parse_program
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
+REMOTE_PROGRAM_URLS = (
+    'https://gitee.com/xyz-225648/sqbwzxsj/raw/master/program.txt',
+    'https://raw.githubusercontent.com/xyz-225648/sqbwzxsj/master/program.txt',
+)
 BASES = {'exe': '宿迁职业技术学院作息时间表.exe', 'apk': '宿迁职业技术学院作息时间表.apk'}
 # apk 还会作为仓库文件提交一份：gitee 附件 CDN 对 apk 固定返回 application/zip（改不了），
 # 手机浏览器会按 MIME 改成 .apk.zip；仓库文件走支持 CORS 的代理 CDN，页面 fetch 成 blob
@@ -62,6 +69,48 @@ def sha256_of(path):
     return h.hexdigest()
 
 
+def fetch_remote_program():
+    """取线上已发布的 program.txt（本地仓库没有 program.txt 时的兜底）。"""
+    for url in REMOTE_PROGRAM_URLS:
+        try:
+            req = urllib.request.Request(url + '?t=%d' % int(time.time()),
+                                         headers={'User-Agent': 'Mozilla/5.0 sqzy-publish'})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                return r.read().decode('utf-8', 'replace')
+        except Exception:
+            continue
+    return None
+
+
+def reusable_program(tag, exe, apk):
+    """本地没有安装包时沿用已发布的 program.txt（只有壳版本没变才允许）。
+
+    返回 (来源说明, info) 或 None。必须 exe/apk/tag 都等于当前壳版本，
+    且 exeSha256/exeSize/apkSha256/apkSize 四项齐全有效 —— 残缺的旧清单（null）不沿用，
+    宁可拒绝发布也不把带 null 的清单覆盖到线上（那会让一键更新退化成「下载但不校验」）。"""
+    cand = []
+    local = read_text(os.path.join(ROOT, 'program.txt'))
+    if local:
+        cand.append(('本地 program.txt', local))
+    else:
+        remote = fetch_remote_program()
+        if remote:
+            cand.append(('线上 program.txt', remote))
+    for src, text in cand:
+        info = parse_program(text)
+        if not info:
+            continue
+        if info.get('exe') != exe or info.get('apk') != apk or info.get('tag') != tag:
+            continue
+        if not (isinstance(info.get('exeSha256'), str) and len(info['exeSha256']) == 64
+                and isinstance(info.get('apkSha256'), str) and len(info['apkSha256']) == 64):
+            continue
+        if not (isinstance(info.get('exeSize'), (int, float)) and isinstance(info.get('apkSize'), (int, float))):
+            continue
+        return src, info
+    return None
+
+
 def build(html_path, page_ver, stamp):
     """生成 program.txt 信息。page_ver 只用来打印对照，不参与 exe/apk 版本计算。"""
     exe = exe_version()
@@ -73,6 +122,19 @@ def build(html_path, page_ver, stamp):
     if exe != apk:
         raise SystemExit('✗ exe 版本 %s 与 apk 版本 %s 不一致：现在一个发行版 tag 同时装两个包，两者必须一起升' % (exe, apk))
     tag = exe
+    missing = [BASES[k] for k in BASES if not os.path.exists(os.path.join(ROOT, BASES[k]))]
+    if missing:
+        got = reusable_program(tag, exe, apk)
+        if not got:
+            raise SystemExit(
+                '✗ 本地缺少安装包（%s），也没有可沿用的 program.txt：壳版本 %s 对应的清单不存在，'
+                '或里面没有完整的 sha256/size —— 拒绝发布，免得把带 null 的残缺清单覆盖到线上'
+                '（一键更新会退化成不校验）。请先打包（PyInstaller / build_apk.py）后再发布。'
+                % ('、'.join(missing), tag))
+        src, info = got
+        print('   · 本地缺少安装包（%s）→ 沿用%s（壳版本 %s 未变，sha256/size 保持不变）'
+              % ('、'.join(missing), src, tag))
+        return info
     base = 'https://gitee.com/xyz-225648/sqbwzxsj/releases/download/%s/' % tag
     # t 用安装包的修改时间，而不是「这次生成的时间」：只要没重打包，反复 publish 得到同一份 program.txt，
     # 免得每次发布都因为时间戳不同而多提交一次。
