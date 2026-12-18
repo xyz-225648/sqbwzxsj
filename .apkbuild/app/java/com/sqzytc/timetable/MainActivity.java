@@ -694,10 +694,7 @@ public class MainActivity extends Activity {
         // 两条路都必须走 loadDataWithBaseURL：内置版如果用 file:// 打开，
         // 它的 origin 跟更新后的 https origin 不是同一个，localStorage（也就是设置）
         // 会分成两份；而且首次启动几乎马上就会被热替换掉，刚改的设置等于白改。
-        String startHtml = readText(new File(getFilesDir(), "index.html"));
-        if (!isValid(startHtml)) {
-            startHtml = readAsset("index.html");
-        }
+        String startHtml = pickStartHtml();
         if (isValid(startHtml)) {
             web.loadDataWithBaseURL(BASE_URL, startHtml, "text/html", "utf-8", null);
         } else {
@@ -851,6 +848,46 @@ public class MainActivity extends Activity {
             }
         }
         return null;
+    }
+
+    /* 页面版本：从内嵌 HTML 里取 APP_VERSION（v2.5.2 → 20502）；取不到返回 -1 */
+    private static final java.util.regex.Pattern PAGE_VER_IN_HTML =
+            java.util.regex.Pattern.compile("var APP_VERSION\\s*=\\s*'v?(\\d+)\\.(\\d+)\\.(\\d+)'");
+
+    private static int pageVerNum(String html) {
+        if (html == null) {
+            return -1;
+        }
+        java.util.regex.Matcher m = PAGE_VER_IN_HTML.matcher(html);
+        if (!m.find()) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(m.group(1)) * 10000
+                    + Integer.parseInt(m.group(2)) * 100
+                    + Integer.parseInt(m.group(3));
+        } catch (Exception t) {
+            return -1;
+        }
+    }
+
+    /* 启动页：缓存页与内置页谁新用谁 —— 装了新 APK 后内置页可能比上次热更的缓存新。
+       以前无条件「缓存优先」，新 APK 启动后头几十秒还显示上一版的旧页面（v2.5.2 实测）。 */
+    private String pickStartHtml() {
+        String cached = readText(new File(getFilesDir(), "index.html"));
+        String emb = readAsset("index.html");
+        boolean cOk = isValid(cached), eOk = isValid(emb);
+        if (cOk && eOk) {
+            if (pageVerNum(emb) > pageVerNum(cached)) {
+                writeText(new File(getFilesDir(), "index.html"), emb);
+                return emb;
+            }
+            return cached;
+        }
+        if (cOk) {
+            return cached;
+        }
+        return eOk ? emb : null;
     }
 
     private static boolean isValid(String html) {
