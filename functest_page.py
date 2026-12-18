@@ -781,14 +781,41 @@ def run_all(cdp, url, vw, vh):
     dl = cdp.ev('(function(){var a=document.querySelector("#upDlg a");'
                 'return a?{url:a.getAttribute("data-url")||"",href:a.href||"",'
                 'txt:a.textContent||"",wired:!!a.onclick}:null;})()') or {}
-    check('弹窗里的下载按钮指向发行版附件（.apk 直链）',
-          'releases/download/' in dl.get('url', '') and dl.get('url', '').endswith('.apk'),
-          'data-url=%r' % dl.get('url'))
-    check('桌面版不把直链放在 href（免得被存成 zip），点击交给 JS',
-          dl.get('href') == 'javascript:void 0' and dl.get('wired') is True
-          and ('发行版' in dl.get('txt', '') or dl.get('txt', '').startswith('一键更新')),
-          'href=%r 文字=%r' % (dl.get('href'), dl.get('txt')))
+    check('弹窗（浏览器版）给的是「刷新页面用新版」，不再跳旧发行版',
+          '刷新' in dl.get('txt', '') and dl.get('href') == 'javascript:void 0' and dl.get('wired') is True,
+          '按钮=%r' % (dl,))
     cdp.ev('document.querySelector("#upDlg .sheet-x").click()')
+    time.sleep(0.3)
+    # 桌面壳环境：程序本体没落后（只是页面新版本）→ 不给按钮，只提示会自动更新
+    cdp.ev('window.SQZY_API = "http://127.0.0.1:1"')
+    cdp.ev('window.SQZY_SETSHELL("v2.5.1")')
+    cdp.ev('window.SQZY_APPLYPROGRAM({exe:"v2.5.1", apk:"v2.5.1", tag:"v2.5.1"})')
+    time.sleep(0.3)
+    cdp.ev('document.querySelectorAll(".sheet.on .sheet-x").forEach(function(x){x.click();})')
+    time.sleep(0.2)
+    cdp.ev('window.applyUpdateInfo({v:"v9.9.9", t:"2026-01-01 00:00"}, true)')
+    time.sleep(0.4)
+    dk = cdp.ev('''(function(){
+      var a = document.querySelector("#upDlg a");
+      var n = document.querySelector("#upDlg .setnote");
+      return {hasBtn: !!a, txt: a ? a.textContent : "", note: n ? n.textContent : ""};
+    })()''') or {}
+    check('桌面版只是页面新版本：不给按钮、提示约 1 分钟自动更新',
+          dk.get('hasBtn') is False and ('自动更新' in (dk.get('note') or '')),
+          '结果=%r' % (dk,))
+    cdp.ev('document.querySelector("#upDlg .sheet-x").click()')
+    time.sleep(0.2)
+    cdp.ev('window.SQZY_SETSHELL("v2.4.7")')
+    cdp.ev('window.applyUpdateInfo({v:"v9.9.9", t:"2026-01-01 00:00"}, true)')
+    time.sleep(0.4)
+    dl2 = cdp.ev('(function(){var a=document.querySelector("#upDlg a");'
+                 'return a?{txt:a.textContent||"",wired:!!a.onclick}:null;})()') or {}
+    check('桌面版程序本体落后：给「一键更新」按钮',
+          dl2.get('txt', '').startswith('一键更新') and dl2.get('wired') is True, '按钮=%r' % (dl2,))
+    cdp.ev('document.querySelector("#upDlg .sheet-x").click()')
+    time.sleep(0.2)
+    cdp.ev('window.SQZY_SETSHELL(null); delete window.SQZY_API;')
+    cdp.ev('(function(){var x=document.querySelector("#upDlg .sheet-x"); if(x) x.click();})()')
     time.sleep(0.4)
     check('弹窗能关掉', not bools(cdp, '!!document.getElementById("upDlg")'), '弹窗还在')
     check('关掉弹窗后滚动锁也解除',
@@ -923,51 +950,100 @@ def run_all(cdp, url, vw, vh):
     check('只看我的学院：选择写进 localStorage（sqzy-my-tracks）',
           isinstance(myres.get('saved'), str) and '通识教育' not in myres.get('saved', ''),
           'saved=%r' % (myres.get('saved'),))
+    # 只留 1 个学院：栅格对齐（data-n=1）、甘特名字列收起、卡片不折叠、时间轴分栏
+    one2 = cdp.ev('''(function(){
+      function clickName(nm){
+        var ls = document.querySelectorAll("#myTracks label");
+        for (var i = 0; i < ls.length; i++) if (ls[i].getAttribute("data-name") === nm){ ls[i].click(); return true; }
+        return false;
+      }
+      clickName("信息基础"); clickName("女子教育");
+      var gname = document.querySelector("#gGrid .g-lane .g-name");
+      var vtl = document.querySelector("#cards .vtl");
+      var r = {dn: document.documentElement.getAttribute("data-n"),
+               cards: document.querySelectorAll("#cards .card").length,
+               nameHidden: gname ? getComputedStyle(gname).display === "none" : false,
+               cols: vtl ? getComputedStyle(vtl).columnCount : "",
+               collapsible: document.getElementById("cards").classList.contains("collapsible")};
+      /* 恢复全部 4 个学院（含 myres 里隐藏的 通识教育） */
+      clickName("通识教育"); clickName("信息基础"); clickName("女子教育");
+      return r;
+    })()''') or {}
+    check('只看我的学院：只剩 1 个学院时栅格对齐（data-n=1 / 名字列收起 / 时间轴分栏 / 不折叠）',
+          one2.get('dn') == '1' and one2.get('cards') == 1 and one2.get('nameHidden') is True
+          and str(one2.get('cols')) == '3' and one2.get('collapsible') is False,
+          '结果=%r' % (one2,))
     back = cdp.ev('''(function(){
-      var labels = document.querySelectorAll("#myTracks label");
-      for (var i = 0; i < labels.length; i++) if (labels[i].getAttribute("data-name") === "通识教育") labels[i].click();
+      var t = (window.SQZY_CFG && window.SQZY_CFG.tracks) || [];
       var r = {cards: document.querySelectorAll("#cards .card").length,
-               has: (window.TRACKS || []).some(function(t){ return t.name === "通识教育"; })};
+               has: (window.TRACKS || []).some(function(t){ return t.name === "通识教育"; }),
+               tracks1: t[1],
+               byName: (window.SQZY_CFG && window.SQZY_CFG.byName) || {},
+               dn: document.documentElement.getAttribute("data-n")};
       localStorage.removeItem("sqzy-my-tracks");   /* 给后面的遗留 key 测试让路 */
       return r;
     })()''') or {}
-    check('只看我的学院：再点一次恢复该学院', back.get('cards') == 4 and back.get('has') is True, '结果=%r' % (back,))
+    check('只看我的学院：恢复 4 个学院后 data-n=4', back.get('cards') == 4 and back.get('has') is True
+          and back.get('dn') == '4', '结果=%r' % (back,))
+    check('只看我的学院：隐藏再显示后通知开关不丢（按学院名保存）',
+          back.get('tracks1') is False and (back.get('byName') or {}).get('信息基础') is False,
+          '结果=%r' % (back,))
 
     # ---------- 13.6 公告条（notices.txt） ----------
     nres = cdp.ev('''(function(){
       localStorage.removeItem("sqzy-seen-notice");
       var K = window.calKey(new Date());
-      var txt = K + " warn 测试公告A | 正文A\\n" + K + " urgent 测试公告B | 正文B\\n2000-01-01 info 过期公告 | 不该出现";
+      var txt = K + " warn 测试公告A | 正文A\\n" + K + " info 测试公告C | 正文C\\n"
+              + K + " urgent 测试公告B | 正文B\\n2000-01-01 info 过期公告 | 不该出现";
       window.applyNotices(txt, true);
       var bar = document.getElementById("noticeBar");
       var items = bar ? bar.querySelectorAll(".notice-item") : [];
       var cur = bar ? bar.querySelectorAll(".notice-item.cur") : [];
+      var first = items[0] || {};
+      var fcls = first.className || "";
       return {ok: !!(bar && bar.className.indexOf("on") >= 0), total: items.length, cur: cur.length,
-              off: bar ? bar.textContent.indexOf("离线缓存") >= 0 : false,
-              urgentOpen: items.length > 1 ? (items[1].className.indexOf("lvl-urgent") >= 0 && items[1].className.indexOf("open") >= 0) : false,
-              firstBodyHidden: items.length ? items[0].className.indexOf("open") < 0 : false,
+              urgentFirst: fcls.indexOf("lvl-urgent") >= 0 && fcls.indexOf("stuck") >= 0 && fcls.indexOf("open") >= 0,
+              urgentVisible: items.length ? getComputedStyle(first).display !== "none" : false,
+              secondOpen: items.length > 1 ? items[1].className.indexOf("open") >= 0 : true,
+              idx: ((bar && bar.querySelector(".notice-item.cur .nidx")) || {}).textContent || "",
+              offCount: bar ? bar.querySelectorAll(".notices-off").length : 0,
+              oldOff: bar ? bar.querySelectorAll(".noff").length : 0,
               dot: document.getElementById("setBtn").className.indexOf("dot") >= 0};
     })()''') or {}
-    check('公告条：当日公告显示、过期公告过滤掉',
-          nres.get('ok') is True and nres.get('total') == 2 and nres.get('cur') == 1, '结果=%r' % (nres,))
-    check('公告条：离线缓存有标记', nres.get('off') is True, '结果=%r' % (nres,))
-    check('公告条：urgent 默认展开、普通默认折叠',
-          nres.get('urgentOpen') is True and nres.get('firstBodyHidden') is True, '结果=%r' % (nres,))
+    check('公告条：当日公告显示（3 条）、过期公告过滤掉',
+          nres.get('ok') is True and nres.get('total') == 3 and nres.get('cur') == 1, '结果=%r' % (nres,))
+    check('公告条：紧急公告常驻展开排最前、不用等轮播',
+          nres.get('urgentFirst') is True and nres.get('urgentVisible') is True
+          and nres.get('secondOpen') is False, '结果=%r' % (nres,))
+    check('公告条：轮播有 1/N 角标', nres.get('idx') == '1/2', 'nidx=%r' % (nres.get('idx'),))
+    check('公告条：离线徽标只在条级显示一次',
+          nres.get('offCount') == 1 and nres.get('oldOff') == 0, '结果=%r' % (nres,))
     check('公告条：有未读时设置按钮带红点', nres.get('dot') is True, '结果=%r' % (nres,))
     n2 = cdp.ev('''(function(){
-      var its = document.querySelectorAll("#noticeBar .notice-item");
-      if (its.length) its[0].click();
-      var it0 = document.querySelectorAll("#noticeBar .notice-item")[0];
-      var opened = it0 ? it0.className.indexOf("open") >= 0 : false;
+      function clickByTitle(t){
+        var ls = document.querySelectorAll("#noticeBar .notice-item");
+        for (var j = 0; j < ls.length; j++) if (ls[j].getAttribute("data-title") === t){ ls[j].click(); return true; }
+        return false;
+      }
+      var curEl = document.querySelector("#noticeBar .notice-item.cur");
+      if (curEl) curEl.click();
+      var openEl = document.querySelector("#noticeBar .notice-item.cur");
+      var opened = !!(openEl && openEl.className.indexOf("open") >= 0);
+      var paused = (window.NOTICE_TIMER === null);
       var dot1 = document.getElementById("setBtn").className.indexOf("dot") >= 0;
-      var its2 = document.querySelectorAll("#noticeBar .notice-item");
-      if (its2.length > 1) its2[1].click();
+      clickByTitle("测试公告B"); clickByTitle("测试公告C");
       var dot2 = document.getElementById("setBtn").className.indexOf("dot") >= 0;
-      return {opened: opened, dot1: dot1, dot2: dot2};
+      /* 把展开的普通公告都点一遍收起（点 C 也会展开，所以按当前 open 的逐个收） */
+      var opens = [].slice.call(document.querySelectorAll("#noticeBar .notice-item.open:not(.stuck)"));
+      for (var q = 0; q < opens.length; q++) clickByTitle(opens[q].getAttribute("data-title"));
+      var resumed = (window.NOTICE_TIMER !== null);
+      return {opened: opened, paused: paused, dot1: dot1, dot2: dot2, resumed: resumed};
     })()''') or {}
-    check('公告条：点一下展开并标已读（全读完红点消失）',
-          n2.get('opened') is True and n2.get('dot1') is True and n2.get('dot2') is False,
+    check('公告条：点开普通公告后暂停轮播，收起后恢复',
+          n2.get('opened') is True and n2.get('paused') is True and n2.get('resumed') is True,
           '结果=%r' % (n2,))
+    check('公告条：逐条点过之后红点消失',
+          n2.get('dot1') is True and n2.get('dot2') is False, '结果=%r' % (n2,))
     n3 = cdp.ev('''(function(){ window.applyNotices("", true); var bar = document.getElementById("noticeBar");
       return {cls: bar.className, html: bar.innerHTML.length}; })()''') or {}
     check('公告条：没有当日公告时自动隐藏',
