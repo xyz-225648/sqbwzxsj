@@ -63,7 +63,7 @@ APP_TITLE = '宿迁职业技术学院作息时间表'
 # 桌面壳自己的版本号（程序本体版本，与页面版本分开算）：
 # 只有改了壳代码、重打 exe 时才升；纯改页面 / calendar.txt 不用动它。
 # 页面拿它跟仓库里的 program.txt 比，用来发现「网页是最新的、但程序本体老了」。
-SHELL_VERSION = 'v2.5.1'
+SHELL_VERSION = 'v2.5.2'
 WEBVIEW2_GUID = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
 WEBVIEW2_INSTALL_URL = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703'
 
@@ -259,12 +259,17 @@ def _try_base(base):
         if page_ver(html) < page_ver(cur) or (page_ver(html) == page_ver(cur) and same_hash):
             api_log('线上页面版本/内容不比本地新，跳过缓存覆盖', 'warn')
             return None, None
-        if write_text(os.path.join(cache_dir(), 'index.html'), html):
-            # 缓存写成功才落 meta：load_current_html 靠「meta.h == 缓存内容 sha256」
-            # 判定这份缓存是本轮完整写入的，旧缓存/半截写没有 meta 或对不上，走内置页防降级。
-            meta = json.dumps({'h': hashlib.sha256(html.encode('utf-8')).hexdigest()},
-                              ensure_ascii=False)
-            write_text(os.path.join(cache_dir(), 'cache_meta.json'), meta)
+        if not write_text(os.path.join(cache_dir(), 'index.html'), html):
+            # 页面落盘失败就别写版本号：否则下一轮 remote_ver == local_ver 直接跳过，永远卡在旧页
+            api_log('页面缓存写入失败，本轮不更新版本号', 'warn')
+            return None, None
+        # 缓存写成功才落 meta：load_current_html 靠「meta.h == 缓存内容 sha256」
+        # 判定这份缓存是本轮完整写入的，旧缓存/半截写没有 meta 或对不上，走内置页防降级。
+        meta = json.dumps({'h': hashlib.sha256(html.encode('utf-8')).hexdigest()},
+                          ensure_ascii=False)
+        if not write_text(os.path.join(cache_dir(), 'cache_meta.json'), meta):
+            api_log('cache_meta.json 写入失败，本轮不更新版本号', 'warn')
+            return None, None
         write_text(os.path.join(cache_dir(), 'version.txt'), remote_ver)
         return html, remote_ver
     except Exception:
