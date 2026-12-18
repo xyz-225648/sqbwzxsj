@@ -63,7 +63,7 @@ APP_TITLE = '宿迁职业技术学院作息时间表'
 # 桌面壳自己的版本号（程序本体版本，与页面版本分开算）：
 # 只有改了壳代码、重打 exe 时才升；纯改页面 / calendar.txt 不用动它。
 # 页面拿它跟仓库里的 program.txt 比，用来发现「网页是最新的、但程序本体老了」。
-SHELL_VERSION = 'v2.5.3'
+SHELL_VERSION = 'v2.5.4'
 WEBVIEW2_GUID = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
 WEBVIEW2_INSTALL_URL = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703'
 
@@ -650,7 +650,16 @@ class _ApiHandler(http.server.BaseHTTPRequestHandler):
                     return self._reply({'ok': False, 'err': '只允许 gitee.com 的下载地址'})
                 _UPDATE['info'] = {'exeUrl': url, 'exeSha256': sha, 'exe': ver}
             ok, msg = apply_update()
-            return self._reply({'ok': ok, 'msg': msg})
+            self._reply({'ok': ok, 'msg': msg})
+            if ok:
+                # 更新器在等这两个 PID 自己退出：助手 + GUI 窗口。交完班就撤（不再等页面再调 /quit）。
+                try:
+                    write_win_state(quit=int(time.time() * 1000))
+                except Exception:
+                    pass
+                threading.Thread(target=self.server.shutdown, daemon=True).start()
+                api_log('已启动更新器，助手与窗口准备退出')
+            return
         if u.path == '/config':
             # 页面设置的落盘副本：GET 读，?set=<json> 写（都要令牌，见上面闸门）
             if 'set' in q:
@@ -670,6 +679,10 @@ class _ApiHandler(http.server.BaseHTTPRequestHandler):
             return self._reply({'ok': False, 'err': '只允许 gitee.com / github.com 的链接'})
         if u.path == '/quit':
             self._reply({'ok': True})
+            try:
+                write_win_state(quit=int(time.time() * 1000))   # 窗口轮询看到就自己退（不再靠 taskkill 强杀）
+            except Exception:
+                pass
             threading.Thread(target=self.server.shutdown, daemon=True).start()
             api_log('收到 /quit，助手准备退出')
             return
@@ -779,6 +792,14 @@ def apply_update():
                 '--target', exe, '--version', ver]
         if reuse:
             argv += ['--file', reuse]
+        # 让更新器等这两个 PID 自己退出再替换（不再固定 1.5 秒 + taskkill /IM 按名字全杀）：
+        #   GUI 进程 = 本助手的父进程；助手进程 = 自己（/apply 成功后关服务器退出）
+        try:
+            for pid in (os.getpid(), os.getppid()):
+                if pid and pid > 0:
+                    argv += ['--wait-pid', str(pid)]
+        except Exception:
+            pass
         subprocess.Popen(argv, creationflags=0x08000000, close_fds=True)
         api_log('已启动更新器：%s -> %s' % (ver, exe))
         return True, '更新器已启动，程序将退出并自动替换重启'
@@ -972,7 +993,7 @@ def acquire_profile_lock():
 #   网页 → 助手 : /state?top=1&close=tray&show=1  （助手写文件）
 #   主进程       : 每 0.4 秒读一次文件，发现变化就应用到窗口上
 # 好处是两边都不用跨进程调用，谁也不阻塞谁。
-WIN_DEFAULTS = {'always_on_top': False, 'close_mode': 'tray', 'show': 0}
+WIN_DEFAULTS = {'always_on_top': False, 'close_mode': 'tray', 'show': 0, 'quit': 0}
 _UI = {'form': None, 'tray': None, 'icon': None, 'exiting': False}
 # 命令行带 --tray（开机自启动拉起来的那次）时，窗口建好就直接进托盘
 START_HIDDEN = '--tray' in sys.argv
@@ -1021,6 +1042,10 @@ def read_win_state():
         o['show'] = int(o['show'])
     except Exception:
         o['show'] = 0
+    try:
+        o['quit'] = int(o.get('quit') or 0)
+    except Exception:
+        o['quit'] = 0
     return o
 
 
@@ -1333,6 +1358,7 @@ def win_state_poller():
     """每 0.4 秒对一次状态文件：置顶 / 恢复显示，一律以文件为准"""
     applied_top = None
     applied_show = read_win_state().get('show', 0)
+    applied_quit = read_win_state().get('quit', 0)
     while True:
         time.sleep(0.4)
         try:
@@ -1344,6 +1370,11 @@ def win_state_poller():
                 ui_call(lambda v=v: setattr(_UI['form'], 'TopMost', v))
                 applied_top = v
                 api_log('置顶状态 → %s' % v)
+            if st.get('quit', 0) != applied_quit:
+                applied_quit = st.get('quit', 0)
+                api_log('收到退出标记 → 关闭窗口（更新器会接着替换）')
+                win_quit()
+                return
             if st.get('show', 0) != applied_show:
                 applied_show = st.get('show', 0)
                 win_show()
@@ -1437,6 +1468,19 @@ def run_window(html):
         stop_helper()
 
 
+def cleanup_old_exe():
+    """上一轮更新留下的 <exe>.old：更新器的 vbs 没删掉时（被杀软占用等）在这里补删。"""
+    if not getattr(sys, 'frozen', False):
+        return
+    try:
+        old = sys.executable + '.old'
+        if os.path.exists(old):
+            os.remove(old)
+            api_log('已清理旧版本残留 %s' % os.path.basename(old))
+    except Exception:
+        pass
+
+
 def main():
     if '--api-server' in sys.argv:
         run_api_server(int(sys.argv[sys.argv.index('--api-server') + 1]))
@@ -1459,6 +1503,7 @@ def main():
         api_log('已有实例在运行，已请它显示到前台，本进程退出')
         return
     refresh_autostart()                 # exe 被挪了地方也能自愈
+    cleanup_old_exe()                   # 上一轮更新留下的 <exe>.old（更新器延迟删没删掉时在这里补删）
     # 把 PID 落盘：启动不了时（比如上次的进程没退干净）能一眼看出是谁占着
     write_text(os.path.join(cache_dir(), 'app.pid'), str(os.getpid()))
     try:
