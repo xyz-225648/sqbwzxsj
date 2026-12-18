@@ -421,6 +421,24 @@ def run_all(cdp, url, vw, vh):
     check('设置面板自己还能滚', ((can_scroll or {}).get('st', 0) > 0)
           or ((can_scroll or {}).get('sh', 0) <= (can_scroll or {}).get('ch', 0) + 1),
           '面板被锁住滚不动: %r' % (can_scroll,))
+    # Ctrl+滚轮缩放（html.style.zoom=1.1）下，弹层必须仍完整落在视口内（v2.5.3 实测底部被截）
+    zoomfit = cdp.ev('''(function(){
+      document.documentElement.style.zoom = '1.1';
+      var s = document.getElementById('setSheet');
+      window.fitSheetCard(s);
+      return new Promise(function(res){
+        setTimeout(function(){
+          var c = s.querySelector('.sheet-card'); var r = c.getBoundingClientRect();
+          var out = {top: Math.round(r.top), bottom: Math.round(r.bottom), ih: window.innerHeight,
+                     ok: r.bottom <= window.innerHeight + 1 && r.top >= 0};
+          document.documentElement.style.zoom = '';
+          window.fitSheetCard(s);
+          res(out);
+        }, 250);
+      });
+    })()''') or {}
+    check('缩放 1.1 倍时设置面板仍完整落在视口内', zoomfit.get('ok') is True,
+          '几何=%r' % (zoomfit,))
 
     # ---------- 7. 设置项写入 localStorage + 重开还在 ----------
     cdp.ev('document.getElementById("setBefore").click()')
