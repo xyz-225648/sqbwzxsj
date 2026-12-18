@@ -3,6 +3,31 @@
 版本号规范：V主.次.补丁 —— **主版本**＝架构改动 / 重大功能，**次版本**＝新功能与界面优化，
 **补丁号**＝Bug 修复与微小调整（不新增功能）。
 
+## v2.5.4（2026-12-18）
+
+### 改进（更新器，参考 March7thAssistant 的做法）
+
+- **等 PID 退出，而不是固定延迟**：`/apply` 启动更新器时传 `--wait-pid <GUI pid> --wait-pid <助手 pid>`；
+  更新器用 `OpenProcess(SYNCHRONIZE) + WaitForSingleObject` 等它们自己退出（最多 30 秒），超时才只 `taskkill /PID`。
+  配套：`/quit`（以及 `/apply` 成功后）往 `win_state.json` 写 `quit` 标记 → `win_state_poller` 看到调 `win_quit()`
+  → GUI 窗口自己关、进程自己退（以前是更新器 1.5 秒后 `taskkill /IM <名字> /F` 把整组进程强杀）。
+- **`.old` 备份 + 回滚**：先把旧 exe 原子改名为 `<exe>.old`（rename 失败=被占用，重试后弹提示），
+  再把新版放上去（同盘 rename；跨盘先拷到 `.new` 再 rename）；任何一步失败 → 回滚 `.old` → 重新启动旧程序，
+  不再出现「旧版已杀、新版没换上 → app 没了」。成功后 `.old` 交给 delete_self 的 vbs 延迟删，app 启动时也清残留。
+- **失败有提示**：下载 / 校验 / 占用 / 替换失败 → `MessageBoxW` 告知并重启旧版；兜底下载重试 3 次。
+
+### 变更（程序本体 v2.5.4）
+
+- `app.py`：`SHELL_VERSION` → v2.5.4；`apply_update()` 传 `--wait-pid`；`/quit`、`/apply` 写 `win_state.quit`；
+  `win_state_poller` 监听 quit → `win_quit()`；启动时 `cleanup_old_exe()` 清理 `<exe>.old`
+- `updater.py`：重写（`--wait-pid` / `.old` 回滚 / 失败提示 / 下载重试 / delete_self 连带删 `.old`）
+- `.apkbuild/app/AndroidManifest.xml`：versionName 2.5.4 / versionCode 20504
+- 重打 exe / apk；新增 `apk/sqzy-timetable-v2.5.4.apk`（页面仍 v2.5.3，未改）
+
+### 测试
+
+- 新增 `test_updater.py`（5 项：replace 成功留 .old / 失败回滚 / rename 失败=busy / wait-pid 退出即返回 / 超时只杀指定 PID），接入 publish 闸道。
+
 ## v2.5.3（2026-12-18）
 
 ### 修复
