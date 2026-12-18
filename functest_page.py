@@ -814,6 +814,27 @@ def run_all(cdp, url, vw, vh):
           dl2.get('txt', '').startswith('一键更新') and dl2.get('wired') is True, '按钮=%r' % (dl2,))
     cdp.ev('document.querySelector("#upDlg .sheet-x").click()')
     time.sleep(0.2)
+    # 桌面壳 + 程序本体落后 → 强制更新弹窗：文案不能自相矛盾，且必须有「稍后再说」出口
+    cdp.ev('window.SQZY_APPLYPROGRAM({exe:"v2.5.1", apk:"v2.5.1", tag:"v2.5.1"})')
+    time.sleep(0.4)
+    sd = cdp.ev('''(function(){
+      var d = document.getElementById("shDlg");
+      if (!d) return {dlg: false};
+      var note = d.querySelector(".setnote");
+      var later = null, btns = d.querySelectorAll("button.settest");
+      for (var i = 0; i < btns.length; i++) if (btns[i].textContent.indexOf("稍后") >= 0) later = btns[i];
+      return {dlg: true, note: note ? note.textContent : "",
+              laterShown: later ? getComputedStyle(later).display !== "none" : false,
+              x: !!document.getElementById("shClose")};
+    })()''') or {}
+    check('桌面壳强制更新弹窗：文案与「一键更新」按钮一致（不说不能自动替换）',
+          '不能自动替换' not in (sd.get('note') or '') and '自动替换' in (sd.get('note') or ''),
+          '弹窗=%r' % (sd,))
+    check('桌面壳强制更新弹窗：留着「稍后再说」出口（没有 ✕ 也能退出）',
+          sd.get('dlg') is True and sd.get('laterShown') is True and sd.get('x') is False,
+          '弹窗=%r' % (sd,))
+    cdp.ev('window.SQZY_CLOSE_SHELL_DIALOG()')
+    time.sleep(0.2)
     cdp.ev('window.SQZY_SETSHELL(null); delete window.SQZY_API;')
     cdp.ev('(function(){var x=document.querySelector("#upDlg .sheet-x"); if(x) x.click();})()')
     time.sleep(0.4)
