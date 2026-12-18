@@ -63,7 +63,7 @@ APP_TITLE = '宿迁职业技术学院作息时间表'
 # 桌面壳自己的版本号（程序本体版本，与页面版本分开算）：
 # 只有改了壳代码、重打 exe 时才升；纯改页面 / calendar.txt 不用动它。
 # 页面拿它跟仓库里的 program.txt 比，用来发现「网页是最新的、但程序本体老了」。
-SHELL_VERSION = 'v2.4.7'
+SHELL_VERSION = 'v2.5.1'
 WEBVIEW2_GUID = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
 WEBVIEW2_INSTALL_URL = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703'
 
@@ -608,10 +608,10 @@ class _ApiHandler(http.server.BaseHTTPRequestHandler):
             return self._reply({'ok': True, 'kind': 'exe', 'shell': SHELL_VERSION,
                                 'env': {'webview2': webview2_version(), 'dpi': dpi_scale()}})
         if u.path == '/file':
-            # 只读代理：把仓库里的文本文件（目前只放行 calendar.txt）转给页面，白名单写死。
+            # 只读代理：把仓库里的文本文件（calendar.txt / notices.txt）转给页面，白名单写死。
             # 为什么要它：网页版读 GitHub 镜像，校园网/内网常常不通；桌面版走本地壳 → Gitee，稳得多。
             name = q.get('name', [''])[0]
-            if name not in ('calendar.txt',):
+            if name not in ('calendar.txt', 'notices.txt'):
                 return self._reply({'ok': False, 'err': 'not allowed'})
             txt = None
             for b in base_candidates():
