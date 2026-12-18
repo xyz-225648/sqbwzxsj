@@ -3,6 +3,20 @@
 版本号规范：V主.次.补丁 —— **主版本**＝架构改动 / 重大功能，**次版本**＝新功能与界面优化，
 **补丁号**＝Bug 修复与微小调整（不新增功能）。
 
+## v2.5.5（2026-12-18）
+
+### 修复
+
+- **Ctrl+滚轮缩放后设置面板被截**：页面缩放（`html.style.zoom`）≠1 时，`fitSheetCard()` 用未缩放的
+  `window.innerWidth / innerHeight` 算 `maxHeight / top`，而 `getBoundingClientRect()` 是缩放后的像素 ——
+  1.1 倍时 maxHeight 803 渲染成 883 > 视口 843，面板底部被窗口下沿截掉。
+  现在先按 `document.documentElement.style.zoom` 把视口换算到同一坐标系（宽 / maxHeight / 垂直居中都除 zoom）。
+  实测 WebView2 @zoom 1.1：top 22 / bottom 821 / innerHeight 843（修复前 top 11 / bottom 894，溢出）。
+
+### 测试
+
+- `functest_page.py` 新增「缩放 1.1 倍时设置面板仍完整落在视口内」（113 → 114 项）。
+
 ## v2.5.4（2026-12-18）
 
 ### 改进（更新器，参考 March7thAssistant 的做法）
